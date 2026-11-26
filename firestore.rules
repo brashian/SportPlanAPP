@@ -110,6 +110,26 @@ service cloud.firestore {
       );
     }
 
+    // Progreso de cada sesión (racha): lo escribe el atleta, el coach solo lo lee
+    match /sessionLogs/{logId} {
+      allow read: if isAuth() && (resource.data.coachId == me() || isAthleteSelf(resource.data.athleteId));
+      allow create, update: if isAuth()
+        && logId == request.resource.data.athleteId + '_' + request.resource.data.date
+        && isAthleteSelf(request.resource.data.athleteId)
+        && request.resource.data.coachId == athleteData(request.resource.data.athleteId).coachId;
+      allow delete: if false;
+    }
+
+    // Resumen de la racha que publica la app del atleta para su coach.
+    // resource == null: el atleta todavía no abrió la app con esta función.
+    match /athleteStats/{athleteId} {
+      allow read: if isAuth() && (resource == null || resource.data.coachId == me() || isAthleteSelf(athleteId));
+      allow create, update: if isAuth() && isAthleteSelf(athleteId)
+        && request.resource.data.athleteId == athleteId
+        && request.resource.data.coachId == athleteData(athleteId).coachId;
+      allow delete: if false;
+    }
+
     // ── Clubes ───────────────────────────────────────────────────────────────
     match /clubs/{clubId} {
       allow read, delete: if isAuth() && resource.data.coachId == me();

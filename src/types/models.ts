@@ -35,6 +35,32 @@ export type VolumeLevel = "Bajo" | "Medio" | "Alto";
 export const VOLUME_LEVELS: VolumeLevel[] = ["Bajo", "Medio", "Alto"];
 
 // ----------------------------------------------------------------------------
+// Ejercicio y sus series
+// ----------------------------------------------------------------------------
+export type SetType = "aproximacion" | "efectiva";
+
+export interface ExerciseSet {
+  id: string;
+  type: SetType;
+  reps: string; // "10", "8-10", "AMRAP"
+  weight: string; // "40", "40 kg", "RIR 2", "70%"
+  restSeconds: number | null; // descanso después de esta serie
+}
+
+export interface Exercise {
+  id: string;
+  name: string;
+  // Resumen (se completa solo cuando hay setsDetail). Los ejercicios viejos solo tienen esto.
+  sets?: string;
+  reps: string;
+  weight: string;
+  groupId?: string;
+  videoUrl?: string;
+  // Detalle serie a serie (opcional: ausente en los ejercicios cargados antes de esta función)
+  setsDetail?: ExerciseSet[];
+}
+
+// ----------------------------------------------------------------------------
 // Bloque de entrenamiento diario (unidad mínima editable)
 // ----------------------------------------------------------------------------
 export interface DailyBlock {
@@ -48,7 +74,7 @@ export interface DailyBlock {
   notesHtml: string; 
   createdAt: string;
   updatedAt: string;
-  exercises?: {id:string, name: string, sets?: string, reps:string, weight:string, groupId?:string, videoUrl?: string}[];
+  exercises?: Exercise[];
 }
 
 // ----------------------------------------------------------------------------
@@ -152,7 +178,7 @@ export interface ClubSession {
 export interface TemplateDay {
   dayNumber: number; 
   sessionType: string;
-  exercises: any[]; 
+  exercises: Exercise[];
   notesHtml: string;
 }
 
@@ -205,6 +231,36 @@ export interface SessionFeedback {
 export function isNewWeight(ex: Pick<ExerciseFeedback, "plannedWeight" | "weightUsed">): boolean {
   const used = ex.weightUsed.trim().toLowerCase();
   return used !== "" && used !== ex.plannedWeight.trim().toLowerCase();
+}
+
+// ----------------------------------------------------------------------------
+// Progreso de sesiones y racha del atleta
+// ----------------------------------------------------------------------------
+// sessionLogs/{athleteId}_{date}: progreso de una sesión (se guarda solo al tildar)
+export interface SessionLog {
+  id: string;
+  athleteId: string;
+  coachId: string;
+  mesocycleId: string;
+  blockId: string;
+  date: string; // ISO "yyyy-MM-dd"
+  completedExerciseIds: string[];
+  totalExercises: number;
+  completed: boolean;
+  completedAt: string | null;
+  updatedAt: string;
+}
+
+// athleteStats/{athleteId}: resumen que calcula la app del atleta y lee el coach
+export interface AthleteStats {
+  athleteId: string;
+  coachId: string;
+  currentStreak: number;
+  bestStreak: number;
+  lastCompletedDate: string | null;
+  weekPlanned: number;
+  weekDone: number;
+  updatedAt: string;
 }
 
 export interface MonthlyRoutine {

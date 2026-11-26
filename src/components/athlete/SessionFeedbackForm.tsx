@@ -6,6 +6,7 @@ import {
 } from "../../types/models";
 import type { SaveFeedbackResult } from "../../hooks/useSessionFeedback";
 import FormErrorAlert from "../shared/FormErrorAlert";
+import { plannedWeightOf } from "../shared/exercise/exerciseSets";
 
 // Lo que completa el atleta; el resto (ids, fechas, coach) lo agrega AthleteView
 export interface FeedbackInput {
@@ -44,7 +45,8 @@ export default function SessionFeedbackForm({ block, existing, onSave, onDone, o
       return {
         exerciseId: ex.id,
         name: ex.name,
-        plannedWeight: ex.weight || "",
+        // Con detalle por serie: el peso de la serie efectiva más pesada
+        plannedWeight: plannedWeightOf(ex),
         feel: prev?.feel ?? null,
         weightUsed: prev?.weightUsed ?? "",
       };

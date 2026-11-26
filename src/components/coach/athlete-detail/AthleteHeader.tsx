@@ -1,15 +1,19 @@
 import { Link } from "react-router-dom";
-import { ChevronLeft, Edit3, Trash2 } from "lucide-react";
+import { ChevronLeft, Edit3, Flame, Trash2 } from "lucide-react";
+import type { AthleteStats } from "../../../types/models";
+import { toDayMonthYear } from "./dateHelpers";
 
 interface AthleteHeaderProps {
   fullName?: string;
   sport?: string;
+  // Racha que publica la app del atleta. undefined: cargando · null: todavía no hay datos
+  stats?: AthleteStats | null;
   onEdit: () => void;
   onDelete: () => void;
 }
 
 // Link de regreso + tarjeta del atleta con acciones de perfil
-export default function AthleteHeader({ fullName, sport, onEdit, onDelete }: AthleteHeaderProps) {
+export default function AthleteHeader({ fullName, sport, stats, onEdit, onDelete }: AthleteHeaderProps) {
   return (
     <>
       <div>
@@ -25,9 +29,33 @@ export default function AthleteHeader({ fullName, sport, onEdit, onDelete }: Ath
           </div>
           <div>
             <h1 className="text-2xl sm:text-3xl font-display font-bold text-[var(--mist-100)] tracking-tight leading-tight">{fullName}</h1>
-            <span className="inline-block mt-2 px-3 py-1 bg-[var(--ink-800)] text-[var(--mist-300)] text-xs font-black uppercase tracking-wider rounded-lg">
-              {sport || "Deporte no especificado"}
-            </span>
+            <div className="flex flex-wrap items-center gap-2 mt-2">
+              <span className="inline-block px-3 py-1 bg-[var(--ink-800)] text-[var(--mist-300)] text-xs font-black uppercase tracking-wider rounded-lg">
+                {sport || "Deporte no especificado"}
+              </span>
+              {stats && (
+                <span
+                  title={`Actualizado el ${toDayMonthYear(stats.updatedAt.slice(0, 10))}`}
+                  className="inline-flex flex-wrap items-center gap-x-2 gap-y-0.5 px-3 py-1 bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-bold rounded-lg"
+                >
+                  <span className="inline-flex items-center gap-1">
+                    <Flame size={13} className="fill-amber-400/60" /> {stats.currentStreak} seguidas
+                  </span>
+                  <span className="text-amber-300/70">· Mejor {stats.bestStreak}</span>
+                  {stats.weekPlanned > 0 && <span className="text-amber-300/70">· Semana {stats.weekDone}/{stats.weekPlanned}</span>}
+                  {stats.lastCompletedDate && <span className="text-amber-300/70">· Última: {toDayMonthYear(stats.lastCompletedDate)}</span>}
+                </span>
+              )}
+              {/* null = ya se consultó y el atleta todavía no abrió la app con esta versión */}
+              {stats === null && (
+                <span
+                  title="Aparece cuando el atleta abra la app"
+                  className="inline-flex items-center gap-1 px-3 py-1 bg-[var(--ink-800)] border border-[var(--line-800)] text-[var(--mist-500)] text-xs font-bold rounded-lg"
+                >
+                  <Flame size={13} /> Sin datos de racha todavía
+                </span>
+              )}
+            </div>
           </div>
         </div>
 

@@ -1,4 +1,4 @@
-import type { MesocyclePhase, VolumeLevel } from "../../../types/models";
+import type { ExerciseSet, MesocyclePhase, VolumeLevel } from "../../../types/models";
 
 // Tipos de los formularios de AthleteDetailView, compartidos con sus modales.
 
@@ -30,6 +30,7 @@ export interface BlockExerciseForm {
   weight: string;
   groupId?: string;
   videoUrl?: string;
+  setsDetail?: ExerciseSet[];
 }
 
 export interface BlockFormData {

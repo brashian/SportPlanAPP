@@ -186,6 +186,44 @@ describe("feedback del atleta", () => {
   });
 });
 
+const sessionLog = (overrides = {}) => ({
+  id: "a1_2026-03-03", athleteId: "a1", coachId: COACH_A, mesocycleId: "meso1", blockId: "b1", date: "2026-03-03",
+  completedExerciseIds: ["e1"], totalExercises: 1, completed: true, completedAt: "x", updatedAt: "x", ...overrides,
+});
+const stats = (overrides = {}) => ({
+  athleteId: "a1", coachId: COACH_A, currentStreak: 5, bestStreak: 8, lastCompletedDate: "2026-03-03",
+  weekPlanned: 3, weekDone: 2, updatedAt: "x", ...overrides,
+});
+
+describe("progreso y racha", () => {
+  test("el atleta guarda y lista su progreso", async () => {
+    await assertSucceeds(setDoc(doc(athlete(), "sessionLogs", "a1_2026-03-03"), sessionLog()));
+    await assertSucceeds(setDoc(doc(athlete(), "sessionLogs", "a1_2026-03-03"), sessionLog({ completed: false })));
+    await assertSucceeds(getDocs(query(collection(athlete(), "sessionLogs"), where("athleteId", "==", "a1"))));
+  });
+  test("nadie escribe el progreso de otro ni a nombre de otro coach", async () => {
+    await assertFails(setDoc(doc(stranger(), "sessionLogs", "a1_2026-03-03"), sessionLog()));
+    await assertFails(setDoc(doc(athlete(), "sessionLogs", "a1_2026-03-03"), sessionLog({ coachId: COACH_B })));
+    await assertFails(setDoc(doc(athlete(), "sessionLogs", "otro_id"), sessionLog()));
+    await assertFails(setDoc(doc(coachA(), "sessionLogs", "a1_2026-03-03"), sessionLog()));
+  });
+  test("el atleta publica su racha; el coach la lee pero no la cambia", async () => {
+    await assertSucceeds(setDoc(doc(athlete(), "athleteStats", "a1"), stats()));
+    await assertSucceeds(getDoc(doc(coachA(), "athleteStats", "a1")));
+    await assertSucceeds(getDocs(query(collection(coachA(), "athleteStats"), where("coachId", "==", COACH_A))));
+    await assertFails(setDoc(doc(coachA(), "athleteStats", "a1"), stats({ currentStreak: 99 })));
+  });
+  test("otro coach no ve la racha; nadie la escribe por otro atleta", async () => {
+    await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), "athleteStats", "a1"), stats()));
+    await assertFails(getDoc(doc(coachB(), "athleteStats", "a1")));
+    await assertFails(setDoc(doc(stranger(), "athleteStats", "a1"), stats()));
+    await assertFails(setDoc(doc(athlete(), "athleteStats", "a1"), stats({ coachId: COACH_B })));
+  });
+  test("racha que todavía no existe: el coach la consulta sin error", async () => {
+    await assertSucceeds(getDoc(doc(coachA(), "athleteStats", "sinDatos")));
+  });
+});
+
 describe("todo lo demás", () => {
   test("colecciones no listadas quedan denegadas", async () => {
     await assertFails(getDoc(doc(coachA(), "dailyBlocks", "x")));

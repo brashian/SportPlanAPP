@@ -5,7 +5,9 @@ import { Calendar, Dumbbell, Loader2, Plus, X } from "lucide-react";
 import type { SessionFeedback, VolumeLevel } from "../../../types/models";
 import ModalShell from "../../shared/ModalShell";
 import FeedbackPanel from "./FeedbackPanel";
-import type { BlockContext, BlockFormData } from "./types";
+import type { BlockContext, BlockExerciseForm, BlockFormData } from "./types";
+import ExerciseSetsEditor from "../../shared/exercise/ExerciseSetsEditor";
+import { applySetCount } from "../../shared/exercise/exerciseSets";
 
 // Colores por grupo de bloque (superserie/circuito), adaptados a fondo oscuro:
 // fondo del color al 10% + borde sólido, para que se distingan sin "quemar" la vista.
@@ -106,17 +108,23 @@ export default function DailyBlockEditorModal({ context, formData, setFormData, 
                       </div>
                       {formData.exercises.map((ex) => {
                         const groupColor = getBlockColor(ex.groupId);
+                        // Con detalle por serie, reps y carga son un resumen: se editan serie a serie
+                        const hasDetail = !!ex.setsDetail?.length;
+                        const replace = (next: BlockExerciseForm) => setFormData(prev => ({ ...prev, exercises: prev.exercises.map(x => x.id === ex.id ? next : x) }));
                         return (
-                          <div key={ex.id} className={`flex gap-2 mb-2 p-2 rounded-xl border items-center transition-all focus-within:ring-2 focus-within:ring-[var(--signal-500)]/30 border-[var(--line-800)] ${groupColor}`}>
+                          <div key={ex.id}>
+                          <div className={`flex gap-2 mb-2 p-2 rounded-xl border items-center transition-all focus-within:ring-2 focus-within:ring-[var(--signal-500)]/30 border-[var(--line-800)] ${groupColor}`}>
                             <input type="text" aria-label="Nombre del ejercicio" value={ex.name} onChange={(e) => setFormData(prev => ({ ...prev, exercises: prev.exercises.map(x => x.id === ex.id ? { ...x, name: e.target.value } : x) }))} className="w-[30%] bg-[var(--ink-900)] border border-[var(--line-800)] rounded-lg p-2.5 text-sm font-bold text-[var(--mist-100)] focus:border-[var(--signal-500)] outline-none" placeholder="Sentadilla" />
-                            <input type="text" aria-label="Cantidad de series" value={ex.sets || ""} onChange={(e) => setFormData(prev => ({ ...prev, exercises: prev.exercises.map(x => x.id === ex.id ? { ...x, sets: e.target.value } : x) }))} className="w-[10%] text-center bg-[var(--ink-900)] border border-[var(--line-800)] rounded-lg p-2.5 text-sm font-bold text-[var(--mist-100)] focus:border-[var(--signal-500)] outline-none" placeholder="4" />
-                            <input type="text" aria-label="Repeticiones" value={ex.reps} onChange={(e) => setFormData(prev => ({ ...prev, exercises: prev.exercises.map(x => x.id === ex.id ? { ...x, reps: e.target.value } : x) }))} className="w-[10%] text-center bg-[var(--ink-900)] border border-[var(--line-800)] rounded-lg p-2.5 text-sm font-bold text-[var(--mist-100)] focus:border-[var(--signal-500)] outline-none" placeholder="10" />
-                            <input type="text" aria-label="Carga o intensidad" value={ex.weight} onChange={(e) => setFormData(prev => ({ ...prev, exercises: prev.exercises.map(x => x.id === ex.id ? { ...x, weight: e.target.value } : x) }))} className="w-[15%] bg-[var(--ink-900)] border border-[var(--line-800)] rounded-lg p-2.5 text-sm font-bold text-[var(--signal-500)] focus:border-[var(--signal-500)] outline-none" placeholder="RIR 2" />
+                            <input type="text" inputMode="numeric" aria-label="Cantidad de series" title="Escribí un número para cargar serie por serie" value={ex.sets || ""} onChange={(e) => replace({ ...applySetCount(ex, e.target.value), sets: e.target.value } as BlockExerciseForm)} className="w-[10%] text-center bg-[var(--ink-900)] border border-[var(--line-800)] rounded-lg p-2.5 text-sm font-bold text-[var(--mist-100)] focus:border-[var(--signal-500)] outline-none" placeholder="4" />
+                            <input type="text" aria-label="Repeticiones" readOnly={hasDetail} title={hasDetail ? "Resumen: se edita en cada serie" : undefined} value={ex.reps} onChange={(e) => setFormData(prev => ({ ...prev, exercises: prev.exercises.map(x => x.id === ex.id ? { ...x, reps: e.target.value } : x) }))} className={`w-[10%] text-center bg-[var(--ink-900)] border border-[var(--line-800)] rounded-lg p-2.5 text-sm font-bold text-[var(--mist-100)] focus:border-[var(--signal-500)] outline-none ${hasDetail ? "opacity-60 cursor-default" : ""}`} placeholder="10" />
+                            <input type="text" aria-label="Carga o intensidad" readOnly={hasDetail} title={hasDetail ? "Resumen: se edita en cada serie" : undefined} value={ex.weight} onChange={(e) => setFormData(prev => ({ ...prev, exercises: prev.exercises.map(x => x.id === ex.id ? { ...x, weight: e.target.value } : x) }))} className={`w-[15%] bg-[var(--ink-900)] border border-[var(--line-800)] rounded-lg p-2.5 text-sm font-bold text-[var(--signal-500)] focus:border-[var(--signal-500)] outline-none ${hasDetail ? "opacity-60 cursor-default" : ""}`} placeholder="RIR 2" />
                             <input type="url" aria-label="Link del video demostrativo" value={ex.videoUrl || ""} onChange={(e) => setFormData(prev => ({ ...prev, exercises: prev.exercises.map(x => x.id === ex.id ? { ...x, videoUrl: e.target.value } : x) }))} className="w-[20%] bg-[var(--ink-900)] border border-[var(--line-800)] rounded-lg p-2.5 text-sm font-medium text-[var(--mist-300)] focus:border-[var(--signal-500)] outline-none" placeholder="https://youtu.be/..." />
                             <input type="text" aria-label="Identificador de bloque o grupo" maxLength={2} value={ex.groupId || ""} onChange={(e) => setFormData(prev => ({ ...prev, exercises: prev.exercises.map(x => x.id === ex.id ? { ...x, groupId: e.target.value.toUpperCase() } : x) }))} className="w-[8%] bg-[var(--ink-900)] border border-[var(--line-800)] rounded-lg p-2.5 text-sm font-black text-[var(--mist-100)] text-center uppercase focus:border-[var(--signal-500)] outline-none" placeholder="-" />
                             <div className="w-[7%] flex justify-center">
                               <button type="button" onClick={() => setFormData(prev => ({ ...prev, exercises: prev.exercises.filter(x => x.id !== ex.id) }))} aria-label={`Eliminar ejercicio ${ex.name || 'sin nombre'}`} className="text-[var(--mist-500)] hover:text-red-400 hover:bg-red-500/10 p-2.5 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400"><X size={18} /></button>
                             </div>
+                          </div>
+                          <ExerciseSetsEditor exercise={ex} onChange={(next) => replace(next as BlockExerciseForm)} />
                           </div>
                         );
                       })}

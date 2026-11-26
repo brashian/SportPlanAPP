@@ -24,6 +24,7 @@ import { useRoutineInjection } from "./athlete-detail/hooks/useRoutineInjection"
 import type { AthleteFormData } from "./athlete-detail/types";
 import RecentFeedbackCard from "./athlete-detail/RecentFeedbackCard";
 import { useSessionFeedback } from "../../hooks/useSessionFeedback";
+import { useAthleteStats } from "../../hooks/useAthleteStats";
 
 // El editor trae Quill (~240 kB): se descarga recién al abrir "Cargar Sesión" / "Editar"
 const DailyBlockEditorModal = lazyWithRetry(() => import("./athlete-detail/DailyBlockEditorModal"));
@@ -84,6 +85,8 @@ export default function AthleteDetailView({
   });
   // Feedback que el atleta envía de cada sesión (se marca como visto al abrirlo)
   const { feedbackByDate, markSeen } = useSessionFeedback(athlete ? athleteId : undefined, athlete?.coachId);
+  // Racha del atleta (la publica su app)
+  const athleteStats = useAthleteStats(athlete ? athleteId : undefined);
 
   // ── Perfil del atleta ──────────────────────────────────────────────────────
 
@@ -213,6 +216,7 @@ export default function AthleteDetailView({
       <AthleteHeader
         fullName={fullName}
         sport={athlete.sport}
+        stats={athleteStats}
         onEdit={handleOpenEditAthlete}
         onDelete={() => setAthleteToDelete(true)}
       />

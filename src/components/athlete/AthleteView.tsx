@@ -1,7 +1,10 @@
-import { useState, useMemo, useCallback, Suspense } from "react";
+import { useState, useMemo, useCallback, useEffect, Suspense } from "react";
 import type { Athlete, DailyBlock } from "../../types/models";
-import { Flame, Dumbbell, ChevronDown, Calendar as CalendarIcon, Activity, Trophy, ChevronRight, CheckCircle2, MessageSquare } from "lucide-react";
+import { Flame, ChevronDown, Calendar as CalendarIcon, Trophy, CheckCircle2, MessageSquare } from "lucide-react";
 import { useSessionFeedback } from "../../hooks/useSessionFeedback";
+import { useSessionLogs } from "../../hooks/useSessionLogs";
+import { computeStreak, weekBounds } from "../../utils/streak";
+import TodayCard from "./TodayCard";
 import GlobalLoader from "../ui/GlobalLoader";
 import { Skeleton } from "../ui/Skeleton";
 import { lazyWithRetry } from "../../utils/lazyWithRetry";
@@ -42,21 +45,6 @@ const getGroupColorClass = (groupId?: string) => {
   let hash = 0;
   for (let i = 0; i < groupId.length; i++) hash += groupId.charCodeAt(i);
   return colors[hash % colors.length];
-};
-
-const isRoutineFullyCompleted = (block?: DailyBlock | null): boolean => {
-  if (!block) return false;
-  const total = block.exercises?.length ?? 0;
-  if (total === 0) return false;
-  try {
-    const key = `routine-progress-${block.id}`;
-    const saved = localStorage.getItem(key) ?? sessionStorage.getItem(key);
-    if (!saved) return false;
-    const completed = JSON.parse(saved);
-    return Array.isArray(completed) && completed.length >= total;
-  } catch {
-    return false;
-  }
 };
 
 export default function AthleteView({ athlete, blocksByMesocycle }: Props) {
@@ -107,6 +95,43 @@ export default function AthleteView({ athlete, blocksByMesocycle }: Props) {
   }, [blocksByMesocycle]);
 
   const todayBlock = blocksByDate.get(todayStr) || null;
+
+  // ── Progreso y racha ──────────────────────────────────────────────────────
+  const { logsByDate, completedDates, isLoaded: areLogsLoaded, saveProgress, toggleSessionDone, publishStats } =
+    useSessionLogs(athlete, blocksByDate);
+  const isDone = (date: string) => completedDates.has(date);
+
+  // Los bloques de mesociclos pasados llegan en segundo plano: la racha se muestra
+  // recién cuando está todo, para no enseñar un número que después "salta"
+  const allBlocksLoaded = (athlete.macrocycles || []).every((macro) =>
+    (macro.mesocycles || []).every((meso) => blocksByMesocycle[meso.id] !== undefined));
+  const isStreakReady = areLogsLoaded && allBlocksLoaded;
+
+  const streak = useMemo(() => {
+    const { weekStart, weekEnd } = weekBounds(new Date());
+    return computeStreak(blocksByDate.keys(), completedDates, todayStr, weekStart, weekEnd);
+  }, [blocksByDate, completedDates, todayStr]);
+
+  useEffect(() => {
+    if (isStreakReady) publishStats(streak);
+  }, [isStreakReady, streak, publishStats]);
+
+  // Récord: se festeja una sola vez por cada nueva mejor marca (se recuerda en el celular)
+  const [isNewRecord, setIsNewRecord] = useState(false);
+  useEffect(() => {
+    if (!isStreakReady) return;
+    const key = `sp_best_streak_${athlete.id}`;
+    try {
+      const seen = localStorage.getItem(key);
+      // Primera vez con esta función: se toma el historial como punto de partida, sin festejo
+      if (seen !== null && streak.current >= 2 && streak.current === streak.best && streak.best > Number(seen)) {
+        setIsNewRecord(true);
+      }
+      if (seen === null || streak.best > Number(seen)) localStorage.setItem(key, String(streak.best));
+    } catch {
+      // localStorage no disponible: sin festejo de récord, no es crítico
+    }
+  }, [isStreakReady, streak.current, streak.best, athlete.id]);
   const nameDisplay = athlete.firstName ? athlete.firstName : (athlete.name?.split(' ')[0] || "Atleta");
 
   const toggleMeso = (id: string) => setExpandedMesos(prev => ({ ...prev, [id]: !prev[id] }));
@@ -127,42 +152,13 @@ export default function AthleteView({ athlete, blocksByMesocycle }: Props) {
           </div>
         </header>
 
-        <div
-          className="relative overflow-hidden rounded-[2rem] shadow-2xl transition-all duration-500 cursor-pointer group motion-safe:animate-in motion-safe:slide-in-from-bottom-4 motion-safe:fade-in motion-safe:duration-500 delay-100 fill-mode-both hover:scale-[1.02] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--signal-500)] focus-visible:ring-offset-4 focus-visible:ring-offset-[var(--ink-950)]"
-          onClick={() => todayBlock && setSelectedDailyBlock(todayBlock)}
-          onKeyDown={(e) => {
-            if ((e.key === 'Enter' || e.key === ' ') && todayBlock) {
-              e.preventDefault();
-              setSelectedDailyBlock(todayBlock);
-            }
-          }}
-          role={todayBlock ? "button" : "region"}
-          tabIndex={todayBlock ? 0 : -1}
-          aria-label={todayBlock ? `Entrenamiento de hoy: ${todayBlock.sessionType}` : "Hoy es día de descanso"}
-        >
-          <div className={`absolute inset-0 bg-gradient-to-br ${todayBlock ? 'from-[var(--signal-600)] via-[var(--signal-500)] to-[var(--ink-900)]' : 'from-[var(--ink-800)] to-[var(--ink-900)]'}`}></div>
-          <div className="absolute top-0 right-0 w-64 h-64 bg-white/10 rounded-full blur-3xl group-hover:bg-white/20 transition-all duration-500"></div>
-
-          <div className="relative p-8 sm:p-10 flex flex-col items-start h-full text-white">
-            <div className="flex items-center gap-2 px-3 py-1.5 bg-black/20 backdrop-blur-md rounded-full text-xs font-bold uppercase tracking-wider mb-6 border border-white/10">
-              {todayBlock ? <><Flame size={14} className="text-white" /> Entrenamiento Activo</> : <><Activity size={14} className="text-[var(--pulse-500)]"/> Día de Recuperación</>}
-            </div>
-
-            <h2 className="font-display text-3xl sm:text-5xl font-bold tracking-tight mb-3 leading-tight text-white drop-shadow-sm">
-              {todayBlock ? todayBlock.sessionType : "Descanso Activo"}
-            </h2>
-
-            <p className="text-white/70 mb-8 text-sm sm:text-base font-medium max-w-sm">
-              {todayBlock ? "Tus ejercicios, videos y parámetros están listos. A romperla." : "Aprovechá para hidratarte bien, estirar y prepararte mentalmente para la próxima sesión."}
-            </p>
-
-            {todayBlock && (
-              <button tabIndex={-1} className="bg-white text-[var(--signal-600)] font-black py-4 px-8 rounded-2xl shadow-xl hover:bg-[var(--mist-100)] flex items-center justify-center gap-3 transition-all group-hover:px-10 active:scale-95">
-                <Dumbbell size={20} /> Iniciar Sesión <ChevronRight size={18} />
-              </button>
-            )}
-          </div>
-        </div>
+        <TodayCard
+          todayBlock={todayBlock}
+          streak={streak}
+          isStreakReady={isStreakReady}
+          isNewRecord={isNewRecord}
+          onOpen={setSelectedDailyBlock}
+        />
 
         <div key={`week-${completionTick}`} className="bg-[var(--ink-900)]/60 backdrop-blur-xl border border-[var(--line-800)] rounded-3xl p-5 shadow-lg motion-safe:animate-in motion-safe:slide-in-from-bottom-4 motion-safe:fade-in motion-safe:duration-500 delay-200 fill-mode-both">
           <div className="flex justify-between items-center mb-4 px-2">
@@ -173,7 +169,7 @@ export default function AthleteView({ athlete, blocksByMesocycle }: Props) {
               const dateS = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
               const isToday = dateS === todayStr;
               const blockForThisDay = blocksByDate.get(dateS);
-              const isCompleted = isRoutineFullyCompleted(blockForThisDay);
+              const isCompleted = !!blockForThisDay && isDone(dateS);
 
               return (
                 <button
@@ -192,7 +188,7 @@ export default function AthleteView({ athlete, blocksByMesocycle }: Props) {
                   <div className="mt-2 h-4 flex items-center justify-center gap-1">
                     {blockForThisDay && (
                       isCompleted ? (
-                        <CheckCircle2 size={14} className={isToday ? "text-white" : "text-[var(--pulse-500)]"} />
+                        <Flame size={14} aria-label="Sesión cumplida" className={isToday ? "text-white fill-white/60" : "text-amber-400 fill-amber-400/60"} />
                       ) : (
                         <div className={`w-1.5 h-1.5 rounded-full transition-all ${isToday ? 'bg-white shadow-[0_0_8px_white]' : 'bg-[var(--signal-500)]'}`}></div>
                       )
@@ -267,7 +263,7 @@ export default function AthleteView({ athlete, blocksByMesocycle }: Props) {
                                     const isOutside = dateStr < meso.startDate || dateStr > meso.endDate;
                                     const block = blocksByDate.get(dateStr);
                                     const isToday = dateStr === todayStr;
-                                    const isCompleted = isRoutineFullyCompleted(block);
+                                    const isCompleted = !!block && isDone(dateStr);
 
                                     const groupIds = Array.from(new Set(block?.exercises?.map(e => e.groupId).filter(Boolean)));
 
@@ -329,6 +325,10 @@ export default function AthleteView({ athlete, blocksByMesocycle }: Props) {
           <DailyRoutineModal
             block={selectedDailyBlock}
             onClose={closeDailyModal}
+            savedProgress={logsByDate[selectedDailyBlock.date]?.completedExerciseIds}
+            onProgressChange={(ids) => saveProgress(selectedDailyBlock, ids)}
+            isSessionDone={isDone(selectedDailyBlock.date)}
+            onToggleSessionDone={() => toggleSessionDone(selectedDailyBlock)}
             feedback={feedbackByDate[selectedDailyBlock.date]}
             onSaveFeedback={(input) => saveFeedback({
               ...input,

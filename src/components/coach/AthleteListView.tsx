@@ -1,9 +1,9 @@
 import React, { useState, useMemo, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { collection, getDocs, query, where } from "firebase/firestore";
-import { Users, Search, Plus, X, ChevronRight, Activity, Loader2, AlertCircle, MessageSquare } from "lucide-react";
+import { Users, Search, Plus, X, ChevronRight, Activity, Loader2, AlertCircle, MessageSquare, Flame } from "lucide-react";
 import { auth, db } from "../../firebase";
-import type { Athlete } from "../../types/models";
+import type { Athlete, AthleteStats } from "../../types/models";
 import { athleteFullName } from "../../types/models";
 import ModalShell from "../shared/ModalShell";
 import { Skeleton } from "../ui/Skeleton";
@@ -64,6 +64,29 @@ export default function AthleteListView({ athletes, isLoading, areMacrosLoading,
       }
     }
     loadUnseen();
+    return () => { cancelled = true; };
+  }, []);
+
+  // Racha de cada atleta (la publica su app): una sola consulta para toda la lista
+  const [streakByAthlete, setStreakByAthlete] = useState<Record<string, number>>({});
+  useEffect(() => {
+    let cancelled = false;
+    async function loadStreaks() {
+      const coachId = auth.currentUser?.uid;
+      if (!coachId) return;
+      try {
+        const snap = await getDocs(query(collection(db, "athleteStats"), where("coachId", "==", coachId)));
+        const streaks: Record<string, number> = {};
+        snap.forEach((d) => {
+          const stats = d.data() as AthleteStats;
+          streaks[stats.athleteId] = stats.currentStreak;
+        });
+        if (!cancelled) setStreakByAthlete(streaks);
+      } catch (error) {
+        if (!cancelled) console.error("Error al traer las rachas:", error);
+      }
+    }
+    loadStreaks();
     return () => { cancelled = true; };
   }, []);
 
@@ -193,6 +216,14 @@ export default function AthleteListView({ athletes, isLoading, areMacrosLoading,
                       <Skeleton className="h-3 w-14 rounded" aria-label="Cargando macrociclos" />
                     ) : (
                       <>{(athlete.macrocycles || []).length} Macros</>
+                    )}
+                    {streakByAthlete[athlete.id] !== undefined && (
+                      <span
+                        className={`ml-2 inline-flex items-center gap-1 ${streakByAthlete[athlete.id] > 0 ? "text-amber-400" : "text-[var(--mist-500)]"}`}
+                        aria-label={`Racha: ${streakByAthlete[athlete.id]} sesiones seguidas`}
+                      >
+                        <Flame size={14} className={streakByAthlete[athlete.id] > 0 ? "fill-amber-400/60" : ""} /> {streakByAthlete[athlete.id]}
+                      </span>
                     )}
                   </span>
                   <div className="w-8 h-8 rounded-full bg-[var(--ink-800)] flex items-center justify-center group-hover:bg-[var(--signal-500)]/15 transition-colors">

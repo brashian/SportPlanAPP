@@ -1,5 +1,21 @@
-import type { DailyBlock, TemplateDay } from "../../../types/models";
-import type { PdfDay, PdfSection } from "./RoutinePdfDocument";
+import type { DailyBlock, Exercise, TemplateDay } from "../../../types/models";
+import type { PdfDay, PdfExercise, PdfSection } from "./RoutinePdfDocument";
+import { formatRest, setLabels } from "../exercise/exerciseSets";
+
+// Un ejercicio → fila del PDF (con sus series si el coach las detalló)
+function toPdfExercise(ex: Exercise): PdfExercise {
+  const labels = setLabels(ex.setsDetail ?? []);
+  // Con detalle, la fila principal cuenta solo las efectivas (como la ve el atleta):
+  // reps y carga resumen esas mismas series, así "3 x 10/8/6" cierra
+  const effective = (ex.setsDetail ?? []).filter((s) => s.type === "efectiva").length;
+  const sets = ex.setsDetail?.length ? String(effective || ex.setsDetail.length) : ex.sets;
+  return {
+    name: ex.name, sets, reps: ex.reps, weight: ex.weight, groupId: ex.groupId,
+    setRows: (ex.setsDetail ?? []).map((s, i) => ({
+      label: labels[i], isApprox: s.type === "aproximacion", reps: s.reps, weight: s.weight, rest: formatRest(s.restSeconds),
+    })),
+  };
+}
 
 // "yyyy-MM-dd" → "dd/MM"
 const dayMonth = (iso: string) => iso.split("-").reverse().slice(0, 2).join("/");
@@ -9,7 +25,7 @@ export function blockToPdfDay(block: DailyBlock, dayName: string): PdfDay {
   return {
     title: `${dayName} ${dayMonth(block.date)}`,
     sessionType: block.sessionType,
-    exercises: (block.exercises || []).map((ex) => ({ name: ex.name, sets: ex.sets, reps: ex.reps, weight: ex.weight, groupId: ex.groupId })),
+    exercises: (block.exercises || []).map(toPdfExercise),
     notes: block.notesHtml,
   };
 }
@@ -35,7 +51,7 @@ export function templateDaysToPdfSection(days: TemplateDay[]): PdfSection {
     days: days.map((d) => ({
       title: `Día ${d.dayNumber}`,
       sessionType: d.sessionType,
-      exercises: (d.exercises || []).map((ex) => ({ name: ex.name, sets: ex.sets, reps: ex.reps, weight: ex.weight, groupId: ex.groupId })),
+      exercises: (d.exercises || []).map(toPdfExercise),
       notes: d.notesHtml,
     })),
   };

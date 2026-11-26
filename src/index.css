@@ -38,10 +38,52 @@ body {
   }
 }
 
+/* Racha: la llama titila, suben brasas, se "enciende" al cumplir y el número rebota */
+@keyframes flame-flicker {
+  0%, 100% { transform: scale(1) rotate(0); }
+  25% { transform: scale(1.08, 1.15) rotate(-5deg); }
+  50% { transform: scale(0.96, 1.04) rotate(3deg); }
+  75% { transform: scale(1.05, 1.1) rotate(-2deg); }
+}
+.animate-flame-flicker { animation: flame-flicker 1.8s ease-in-out infinite; transform-origin: 50% 90%; }
+.animate-flame-flicker-fast { animation: flame-flicker 1.2s ease-in-out infinite; transform-origin: 50% 90%; }
+
+@keyframes ember-rise {
+  0% { transform: translateY(0) scale(1); opacity: 0.9; }
+  100% { transform: translateY(-34px) scale(0.5); opacity: 0; }
+}
+.animate-ember { animation: ember-rise 2.2s ease-out infinite; opacity: 0; }
+
+@keyframes flame-ignite {
+  0% { transform: scale(1) rotate(0); }
+  35% { transform: scale(1.4) rotate(-12deg); }
+  65% { transform: scale(0.9) rotate(6deg); }
+  100% { transform: scale(1) rotate(0); }
+}
+.animate-flame-ignite { animation: flame-ignite 0.8s ease-out 1; }
+
+@keyframes badge-flash {
+  0% { box-shadow: 0 0 0 0 rgba(253, 230, 138, 0.9); }
+  100% { box-shadow: 0 0 0 14px rgba(253, 230, 138, 0); }
+}
+.animate-badge-flash { animation: badge-flash 0.8s ease-out 1; }
+
+@keyframes streak-bump {
+  0%, 100% { transform: scale(1); }
+  45% { transform: scale(1.35); }
+}
+.animate-bump { animation: streak-bump 0.6s ease-out 1; }
+
 /* Quien pidió "reducir movimiento" en su sistema no ve animaciones de entrada ni el brillo */
 @media (prefers-reduced-motion: reduce) {
   .animate-in,
-  .animate-\[shimmer_2s_infinite\] {
+  .animate-\[shimmer_2s_infinite\],
+  .animate-flame-flicker,
+  .animate-flame-flicker-fast,
+  .animate-ember,
+  .animate-flame-ignite,
+  .animate-badge-flash,
+  .animate-bump {
     animation: none !important;
   }
 }

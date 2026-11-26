@@ -4,6 +4,8 @@ import { FileText, Import, Plus, X, Dumbbell, Trash2, CheckCircle2, History, Edi
 import ModalShell from '../shared/ModalShell';
 import PdfButton from '../shared/pdf/PdfButton';
 import { templateDaysToPdfSection } from '../shared/pdf/pdfMappers';
+import ExerciseSetsEditor from '../shared/exercise/ExerciseSetsEditor';
+import { applySetCount } from '../shared/exercise/exerciseSets';
 
 interface Props {
   athleteId: string;
@@ -415,11 +417,12 @@ export default function MonthlyRoutineManager({
                                       <div className="w-[30%]">Ejercicio</div><div className="w-[10%] text-center">Series</div><div className="w-[10%] text-center">Reps</div><div className="w-[15%]">Carga</div><div className="w-[20%]">Link Video</div><div className="w-[8%] text-center">Blq</div><div className="w-[7%]"></div>
                                     </div>
                                     {activeDay.exercises.map(ex => (
-                                      <div key={ex.id} className={`flex gap-2 p-2 rounded-xl border items-center transition-all ${getBlockColor(ex.groupId)}`}>
+                                      <div key={ex.id}>
+                                      <div className={`flex gap-2 p-2 rounded-xl border items-center transition-all ${getBlockColor(ex.groupId)}`}>
                                         <input type="text" aria-label="Nombre del ejercicio" placeholder="Press Banco" value={ex.name} onChange={e => updateActiveDay({ exercises: activeDay.exercises.map(x => x.id === ex.id ? { ...x, name: e.target.value } : x) })} className="w-[30%] bg-[var(--ink-900)] border border-[var(--line-800)] rounded-lg p-2.5 text-sm font-bold text-[var(--mist-100)] outline-none focus:border-[var(--signal-500)]" />
-                                        <input type="text" aria-label="Series" placeholder="4" value={ex.sets || ""} onChange={e => updateActiveDay({ exercises: activeDay.exercises.map(x => x.id === ex.id ? { ...x, sets: e.target.value } : x) })} className="w-[10%] text-center bg-[var(--ink-900)] border border-[var(--line-800)] rounded-lg p-2.5 text-sm font-bold text-[var(--mist-100)] outline-none focus:border-[var(--signal-500)]" />
-                                        <input type="text" aria-label="Repeticiones" placeholder="10" value={ex.reps} onChange={e => updateActiveDay({ exercises: activeDay.exercises.map(x => x.id === ex.id ? { ...x, reps: e.target.value } : x) })} className="w-[10%] text-center bg-[var(--ink-900)] border border-[var(--line-800)] rounded-lg p-2.5 text-sm font-bold text-[var(--mist-100)] outline-none focus:border-[var(--signal-500)]" />
-                                        <input type="text" aria-label="Carga" placeholder="RIR 2" value={ex.weight} onChange={e => updateActiveDay({ exercises: activeDay.exercises.map(x => x.id === ex.id ? { ...x, weight: e.target.value } : x) })} className="w-[15%] bg-[var(--ink-900)] border border-[var(--line-800)] rounded-lg p-2.5 text-sm font-bold text-[var(--signal-500)] outline-none focus:border-[var(--signal-500)]" />
+                                        <input type="text" aria-label="Series" placeholder="4" value={ex.sets || ""} onChange={e => updateActiveDay({ exercises: activeDay.exercises.map(x => x.id === ex.id ? { ...applySetCount(x, e.target.value), sets: e.target.value } : x) })} className="w-[10%] text-center bg-[var(--ink-900)] border border-[var(--line-800)] rounded-lg p-2.5 text-sm font-bold text-[var(--mist-100)] outline-none focus:border-[var(--signal-500)]" />
+                                        <input type="text" aria-label="Repeticiones" placeholder="10" readOnly={!!ex.setsDetail?.length} title={ex.setsDetail?.length ? "Resumen: se edita en cada serie" : undefined} style={ex.setsDetail?.length ? { opacity: 0.6 } : undefined} value={ex.reps} onChange={e => updateActiveDay({ exercises: activeDay.exercises.map(x => x.id === ex.id ? { ...x, reps: e.target.value } : x) })} className="w-[10%] text-center bg-[var(--ink-900)] border border-[var(--line-800)] rounded-lg p-2.5 text-sm font-bold text-[var(--mist-100)] outline-none focus:border-[var(--signal-500)]" />
+                                        <input type="text" aria-label="Carga" placeholder="RIR 2" readOnly={!!ex.setsDetail?.length} title={ex.setsDetail?.length ? "Resumen: se edita en cada serie" : undefined} style={ex.setsDetail?.length ? { opacity: 0.6 } : undefined} value={ex.weight} onChange={e => updateActiveDay({ exercises: activeDay.exercises.map(x => x.id === ex.id ? { ...x, weight: e.target.value } : x) })} className="w-[15%] bg-[var(--ink-900)] border border-[var(--line-800)] rounded-lg p-2.5 text-sm font-bold text-[var(--signal-500)] outline-none focus:border-[var(--signal-500)]" />
                                         <input type="url" aria-label="Link del video" placeholder="https://youtu..." value={ex.videoUrl || ""} onChange={e => updateActiveDay({ exercises: activeDay.exercises.map(x => x.id === ex.id ? { ...x, videoUrl: e.target.value } : x) })} className="w-[20%] bg-[var(--ink-900)] border border-[var(--line-800)] rounded-lg p-2.5 text-sm text-[var(--mist-300)] outline-none focus:border-[var(--signal-500)]" />
                                         <input type="text" aria-label="Identificador de bloque" maxLength={2} placeholder="-" value={ex.groupId || ""} onChange={e => updateActiveDay({ exercises: activeDay.exercises.map(x => x.id === ex.id ? { ...x, groupId: e.target.value.toUpperCase() } : x) })} className="w-[8%] bg-[var(--ink-900)] border border-[var(--line-800)] rounded-lg p-2.5 text-sm font-black text-[var(--mist-100)] text-center outline-none focus:border-[var(--signal-500)]" />
                                         <div className="w-[7%] flex justify-center">
@@ -427,6 +430,8 @@ export default function MonthlyRoutineManager({
                                             <X size={16} />
                                           </button>
                                         </div>
+                                      </div>
+                                        <ExerciseSetsEditor exercise={ex} onChange={(next) => updateActiveDay({ exercises: activeDay.exercises.map(x => x.id === ex.id ? next : x) })} />
                                       </div>
                                     ))}
                                   </div>

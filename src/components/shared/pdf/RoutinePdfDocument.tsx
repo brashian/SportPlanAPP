@@ -2,6 +2,7 @@
 // A propósito no usa los tokens oscuros de la app: es papel, y en blanco y negro
 // se lee mejor y ahorra tinta. Los colores van en hex porque html2canvas no
 // siempre resuelve variables CSS.
+import { Fragment } from "react";
 
 export interface PdfExercise {
   name: string;
@@ -9,6 +10,8 @@ export interface PdfExercise {
   reps: string;
   weight: string;
   groupId?: string;
+  // Detalle serie a serie (vacío si el coach no lo cargó)
+  setRows?: { label: string; isApprox: boolean; reps: string; weight: string; rest: string }[];
 }
 
 export interface PdfDay {
@@ -61,14 +64,29 @@ function DayBlock({ day }: { day: PdfDay }) {
             </tr>
           </thead>
           <tbody>
-            {day.exercises.map((ex, i) => (
-              <tr key={i} style={{ borderBottom: "1px solid #E5E7EB" }}>
-                <td style={{ padding: "6px", textAlign: "center", fontWeight: 800, color: BRAND }}>{ex.groupId?.trim() || "-"}</td>
-                <td style={{ padding: "6px", fontWeight: 600 }}>{ex.name || "-"}</td>
-                <td style={{ padding: "6px" }}>{ex.sets ? `${ex.sets} x ${ex.reps}` : ex.reps || "-"}</td>
-                <td style={{ padding: "6px" }}>{formatWeight(ex.weight)}</td>
-              </tr>
-            ))}
+            {day.exercises.map((ex, i) => {
+              const rows = ex.setRows ?? [];
+              return (
+                <Fragment key={i}>
+                  <tr style={{ borderBottom: rows.length ? "none" : "1px solid #E5E7EB" }}>
+                    <td style={{ padding: "6px", textAlign: "center", fontWeight: 800, color: BRAND }}>{ex.groupId?.trim() || "-"}</td>
+                    <td style={{ padding: "6px", fontWeight: 600 }}>{ex.name || "-"}</td>
+                    <td style={{ padding: "6px" }}>{ex.sets ? `${ex.sets} x ${ex.reps}` : ex.reps || "-"}</td>
+                    <td style={{ padding: "6px" }}>{formatWeight(ex.weight)}</td>
+                  </tr>
+                  {rows.map((set, j) => (
+                    <tr key={j} style={{ borderBottom: j === rows.length - 1 ? "1px solid #E5E7EB" : "none", fontSize: "11px", color: set.isApprox ? "#6B7280" : "#111827" }}>
+                      <td />
+                      <td style={{ padding: "2px 6px 2px 18px", fontWeight: set.isApprox ? 500 : 700, textTransform: "uppercase", fontSize: "10px" }}>{set.label}</td>
+                      <td style={{ padding: "2px 6px" }}>{set.reps || "-"} reps</td>
+                      <td style={{ padding: "2px 6px" }}>
+                        {formatWeight(set.weight)}{set.rest ? ` · desc. ${set.rest}` : ""}
+                      </td>
+                    </tr>
+                  ))}
+                </Fragment>
+              );
+            })}
           </tbody>
         </table>
       )}

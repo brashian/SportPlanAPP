@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect, useCallback, useMemo, memo } from 'react';
-import type { DailyBlock, SessionFeedback } from '../../types/models';
-import { X, Flame, Dumbbell, Trophy, Check, Download, Loader2, PlayCircle, MessageSquare } from 'lucide-react';
+import type { DailyBlock, Exercise, SessionFeedback } from '../../types/models';
+import { X, Flame, Dumbbell, Trophy, Check, Download, Loader2, PlayCircle, MessageSquare, Timer, ChevronDown } from 'lucide-react';
+import { formatRest, setLabels } from '../shared/exercise/exerciseSets';
 import SessionFeedbackForm, { type FeedbackInput } from './SessionFeedbackForm';
 import type { SaveFeedbackResult } from '../../hooks/useSessionFeedback';
 import Toast, { type ToastState } from '../shared/Toast';
@@ -11,6 +12,13 @@ interface Props {
   // Feedback ya enviado para este día (si existe, el formulario se precarga para editarlo)
   feedback?: SessionFeedback;
   onSaveFeedback: (input: FeedbackInput & { completedExerciseIds: string[] }) => Promise<SaveFeedbackResult>;
+  // Progreso guardado en Firestore (se usa si este celular no tiene uno propio)
+  savedProgress?: string[];
+  // Cada cambio de ejercicios tildados (lo guarda AthleteView para la racha)
+  onProgressChange?: (completedExerciseIds: string[]) => void;
+  // Sesiones sin ejercicios: se marcan como hechas a mano
+  isSessionDone?: boolean;
+  onToggleSessionDone?: () => void;
 }
 
 // ── Helpers puros (fuera del componente: no se recrean en cada render) ──────
@@ -53,7 +61,7 @@ const FOCUSABLE_SELECTOR =
 // ── Subcomponente memoizado: cada ejercicio solo re-renderiza si cambian SUS props ──
 
 interface ExerciseCardProps {
-  ex: any; // Reemplazar por el tipo `Exercise` real cuando esté exportado en models.ts
+  ex: Exercise;
   isCompleted: boolean;
   isVideoOpen: boolean;
   onToggleComplete: (id: string) => void;
@@ -70,6 +78,14 @@ const ExerciseCard = memo(function ExerciseCard({
   const [videoLoaded, setVideoLoaded] = useState(false);
   const { bg: athleteColor, badge: badgeColor } = getAthleteBlockColor(ex.groupId);
   const embedUrl = useMemo(() => getYouTubeEmbedUrl(ex.videoUrl), [ex.videoUrl]);
+  const setLabelList = useMemo(() => setLabels(ex.setsDetail ?? []), [ex.setsDetail]);
+  // Detalle serie a serie: la fila muestra el resumen y las series se despliegan a pedido
+  const [isSetsOpen, setIsSetsOpen] = useState(false);
+  const setsDetail = ex.setsDetail ?? [];
+  const approxSets = setsDetail.filter((s) => s.type === 'aproximacion');
+  const effectiveSets = setsDetail.filter((s) => s.type === 'efectiva');
+  // En la fila, "series" son las efectivas (las de aproximación se ven al desplegar)
+  const mainSets = setsDetail.length > 0 ? String(effectiveSets.length || setsDetail.length) : ex.sets;
 
   // Si se cierra el video, reseteamos el flag de "cargado" para la próxima vez que se abra
   useEffect(() => {
@@ -93,7 +109,7 @@ const ExerciseCard = memo(function ExerciseCard({
           <div className={`text-sm sm:text-base leading-snug transition-colors ${isCompleted ? 'text-[var(--mist-500)] line-through decoration-[var(--mist-500)]/50' : 'text-[var(--mist-100)]'}`}>
             <span className="font-bold">{ex.name}</span>
             <span className="mx-1.5 text-[var(--mist-500)] font-light">/</span>
-            <span className="font-semibold text-[var(--mist-300)]">{ex.sets ? `${ex.sets} x ${ex.reps}` : ex.reps}</span>
+            <span className="font-semibold text-[var(--mist-300)]">{mainSets ? `${mainSets} x ${ex.reps}` : ex.reps}</span>
             {ex.weight && ex.weight.trim() !== "" && (
               <>
                 <span className="mx-1.5 text-[var(--mist-500)] font-light">/</span>
@@ -101,6 +117,21 @@ const ExerciseCard = memo(function ExerciseCard({
               </>
             )}
           </div>
+
+          {setsDetail.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setIsSetsOpen((v) => !v)}
+              aria-expanded={isSetsOpen}
+              aria-label={`${isSetsOpen ? 'Ocultar' : 'Ver'} las series de ${ex.name}`}
+              className={`flex items-center gap-1 text-[10px] sm:text-xs font-bold px-2 py-1 rounded-md border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--signal-500)] ${
+                isSetsOpen ? 'bg-[var(--signal-500)]/15 border-[var(--signal-500)]/40 text-[var(--signal-500)]' : 'bg-[var(--ink-900)] border-[var(--line-800)] text-[var(--mist-300)] hover:text-[var(--mist-100)]'
+              }`}
+            >
+              <ChevronDown size={14} className={`transition-transform ${isSetsOpen ? 'rotate-180' : ''}`} />
+              {approxSets.length > 0 ? `${approxSets.length} aprox · ` : ''}{effectiveSets.length} efectiva{effectiveSets.length === 1 ? '' : 's'}
+            </button>
+          )}
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
@@ -133,6 +164,42 @@ const ExerciseCard = memo(function ExerciseCard({
         </div>
       </div>
 
+      {/* Detalle serie a serie (solo si el coach lo cargó), separado en aproximación y efectivas */}
+      {isSetsOpen && setsDetail.length > 0 && (
+        <div className={`mx-3 mb-3 ml-5 space-y-3 border-t border-[var(--line-800)] pt-3 animate-in slide-in-from-top-2 duration-200 ${isCompleted ? 'opacity-60' : ''}`}>
+          {[
+            { title: 'Series de aproximación', sets: approxSets, isApprox: true },
+            { title: 'Series efectivas', sets: effectiveSets, isApprox: false },
+          ].filter((group) => group.sets.length > 0).map((group) => (
+            <div key={group.title}>
+              <p className={`text-[10px] font-black uppercase tracking-widest mb-1.5 ${group.isApprox ? 'text-[var(--mist-500)]' : 'text-[var(--signal-500)]'}`}>
+                {group.title}
+              </p>
+              <ol className="space-y-1" aria-label={`${group.title} de ${ex.name}`}>
+                {group.sets.map((set) => {
+                  const rest = formatRest(set.restSeconds);
+                  return (
+                    <li key={set.id} className="flex items-center gap-2 sm:gap-3 text-xs sm:text-sm">
+                      <span className={`w-16 shrink-0 text-[10px] sm:text-xs font-black uppercase tracking-wide ${group.isApprox ? 'text-[var(--mist-500)]' : 'text-[var(--signal-500)]'}`}>
+                        {setLabelList[setsDetail.indexOf(set)]}
+                      </span>
+                      <span className={`font-bold ${group.isApprox ? 'text-[var(--mist-300)]' : 'text-[var(--mist-100)]'}`}>
+                        {set.reps || '-'} reps{set.weight.trim() ? <> × {formatWeight(set.weight)}</> : null}
+                      </span>
+                      {rest && (
+                        <span className="ml-auto flex items-center gap-1 text-[var(--mist-500)] font-medium">
+                          <Timer size={12} /> {rest}
+                        </span>
+                      )}
+                    </li>
+                  );
+                })}
+              </ol>
+            </div>
+          ))}
+        </div>
+      )}
+
       {isVideoOpen && embedUrl && (
         <div className="w-full bg-black aspect-video relative animate-in slide-in-from-top-2 duration-300">
           {!videoLoaded && (
@@ -156,7 +223,9 @@ const ExerciseCard = memo(function ExerciseCard({
 
 // ── Componente principal ─────────────────────────────────────────────────────
 
-export default function DailyRoutineModal({ block, onClose, feedback, onSaveFeedback }: Props) {
+export default function DailyRoutineModal({
+  block, onClose, feedback, onSaveFeedback, savedProgress, onProgressChange, isSessionDone, onToggleSessionDone,
+}: Props) {
   // "routine": la rutina del día · "feedback": el formulario para el coach
   const [view, setView] = useState<'routine' | 'feedback'>('routine');
   const [toast, setToast] = useState<ToastState | null>(null);
@@ -166,14 +235,26 @@ export default function DailyRoutineModal({ block, onClose, feedback, onSaveFeed
 
   // Progreso persistido en localStorage: sobrevive a cerrar la pestaña o la app.
   // sessionStorage queda como respaldo para el progreso guardado antes del cambio.
+  // Si este celular no tiene el progreso (ej. otro dispositivo), se toma el guardado en Firestore.
   const [completedExercises, setCompletedExercises] = useState<string[]>(() => {
     try {
       const saved = localStorage.getItem(progressKey) ?? sessionStorage.getItem(progressKey);
-      return saved ? JSON.parse(saved) : [];
+      return saved ? JSON.parse(saved) : savedProgress ?? [];
     } catch {
-      return [];
+      return savedProgress ?? [];
     }
   });
+
+  // Avisa los cambios de progreso (para Firestore y la racha), sin reportar el valor inicial
+  const onProgressChangeRef = useRef(onProgressChange);
+  onProgressChangeRef.current = onProgressChange;
+  const lastReported = useRef(JSON.stringify(completedExercises));
+  useEffect(() => {
+    const serialized = JSON.stringify(completedExercises);
+    if (serialized === lastReported.current) return;
+    lastReported.current = serialized;
+    onProgressChangeRef.current?.(completedExercises);
+  }, [completedExercises]);
 
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
   const [playingVideoId, setPlayingVideoId] = useState<string | null>(null);
@@ -415,6 +496,21 @@ export default function DailyRoutineModal({ block, onClose, feedback, onSaveFeed
             <div className="text-center p-8 bg-[var(--ink-900)] rounded-2xl border-2 border-dashed border-[var(--line-800)]">
               <Dumbbell className="mx-auto text-[var(--mist-500)] mb-3" size={32} />
               <p className="text-[var(--mist-500)] font-medium">No hay ejercicios cargados para hoy.</p>
+              {onToggleSessionDone && (
+                <button
+                  type="button"
+                  onClick={onToggleSessionDone}
+                  aria-pressed={!!isSessionDone}
+                  className={`mt-5 inline-flex items-center gap-2 px-5 py-3 rounded-xl font-bold text-sm transition-all active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--signal-500)] ${
+                    isSessionDone
+                      ? 'bg-[var(--pulse-500)] text-[var(--ink-950)]'
+                      : 'bg-[var(--signal-500)]/15 border border-[var(--signal-500)]/40 text-[var(--signal-500)] hover:bg-[var(--signal-500)]/25'
+                  }`}
+                >
+                  <Check size={18} strokeWidth={3} />
+                  {isSessionDone ? 'Sesión hecha (tocá para deshacer)' : 'Marcar sesión como hecha'}
+                </button>
+              )}
             </div>
           ) : (
             <div className="space-y-3 pb-4">
