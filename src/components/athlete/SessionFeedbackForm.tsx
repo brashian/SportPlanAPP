@@ -16,12 +16,31 @@ export interface FeedbackInput {
   notes: string;
 }
 
+// Lo elegido en el feedback rápido del resumen final (precarga el formulario completo)
+export type FeedbackDraft = Pick<FeedbackInput, "rpe" | "fatigue" | "notes">;
+
 interface Props {
   block: DailyBlock;
   existing?: SessionFeedback;
+  draft?: FeedbackDraft;
   onSave: (input: FeedbackInput) => Promise<SaveFeedbackResult>;
   onDone: (result: SaveFeedbackResult) => void;
   onBack: () => void;
+}
+
+// Una fila por ejercicio de la rutina, con lo que ya había informado el atleta
+export function buildExerciseFeedback(block: DailyBlock, existing?: SessionFeedback): ExerciseFeedback[] {
+  return (block.exercises || []).map((ex) => {
+    const prev = existing?.exercises.find((e) => e.exerciseId === ex.id);
+    return {
+      exerciseId: ex.id,
+      name: ex.name,
+      // Con detalle por serie: el peso de la serie efectiva más pesada
+      plannedWeight: plannedWeightOf(ex),
+      feel: prev?.feel ?? null,
+      weightUsed: prev?.weightUsed ?? "",
+    };
+  });
 }
 
 const FEEL_STYLES: Record<ExerciseFeel, string> = {
@@ -35,23 +54,11 @@ const chipBase = "px-3 py-2 rounded-xl text-xs font-bold border transition-color
 const chipIdle = "bg-[var(--ink-900)] border-[var(--line-800)] text-[var(--mist-300)] hover:border-[var(--mist-500)]";
 
 // Formulario "¿Cómo te fue?" que el atleta le envía a su coach al terminar la sesión
-export default function SessionFeedbackForm({ block, existing, onSave, onDone, onBack }: Props) {
-  const [rpe, setRpe] = useState<number | null>(existing?.rpe ?? null);
-  const [fatigue, setFatigue] = useState<number | null>(existing?.fatigue ?? null);
-  const [notes, setNotes] = useState(existing?.notes ?? "");
-  const [exercises, setExercises] = useState<ExerciseFeedback[]>(() =>
-    (block.exercises || []).map((ex) => {
-      const prev = existing?.exercises.find((e) => e.exerciseId === ex.id);
-      return {
-        exerciseId: ex.id,
-        name: ex.name,
-        // Con detalle por serie: el peso de la serie efectiva más pesada
-        plannedWeight: plannedWeightOf(ex),
-        feel: prev?.feel ?? null,
-        weightUsed: prev?.weightUsed ?? "",
-      };
-    })
-  );
+export default function SessionFeedbackForm({ block, existing, draft, onSave, onDone, onBack }: Props) {
+  const [rpe, setRpe] = useState<number | null>(draft ? draft.rpe : existing?.rpe ?? null);
+  const [fatigue, setFatigue] = useState<number | null>(draft ? draft.fatigue : existing?.fatigue ?? null);
+  const [notes, setNotes] = useState(draft ? draft.notes : existing?.notes ?? "");
+  const [exercises, setExercises] = useState<ExerciseFeedback[]>(() => buildExerciseFeedback(block, existing));
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -113,7 +120,7 @@ export default function SessionFeedbackForm({ block, existing, onSave, onDone, o
                     value={ex.weightUsed}
                     onChange={(e) => updateExercise(ex.exerciseId, { weightUsed: e.target.value })}
                     placeholder={ex.plannedWeight ? `Planificado: ${ex.plannedWeight}` : "Ej: 40 kg"}
-                    className="flex-1 min-w-0 bg-[var(--ink-950)] border border-[var(--line-800)] rounded-lg p-2.5 text-sm font-bold text-[var(--mist-100)] outline-none focus:border-[var(--signal-500)] placeholder-[var(--mist-500)]"
+                    className="flex-1 min-w-0 bg-[var(--ink-950)] border border-[var(--line-800)] rounded-lg p-2.5 text-base sm:text-sm font-bold text-[var(--mist-100)] outline-none focus:border-[var(--signal-500)] placeholder-[var(--mist-500)]"
                   />
                 </label>
               </div>
@@ -167,7 +174,7 @@ export default function SessionFeedbackForm({ block, existing, onSave, onDone, o
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             placeholder="Molestias, cómo dormiste, algo que quieras contarle..."
-            className="w-full bg-[var(--ink-900)] border border-[var(--line-800)] rounded-xl p-3 text-sm font-medium text-[var(--mist-100)] outline-none focus:border-[var(--signal-500)] focus:ring-1 focus:ring-[var(--signal-500)] placeholder-[var(--mist-500)]"
+            className="w-full bg-[var(--ink-900)] border border-[var(--line-800)] rounded-xl p-3 text-base sm:text-sm font-medium text-[var(--mist-100)] outline-none focus:border-[var(--signal-500)] focus:ring-1 focus:ring-[var(--signal-500)] placeholder-[var(--mist-500)]"
           />
         </div>
 

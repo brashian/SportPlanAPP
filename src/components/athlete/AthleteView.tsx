@@ -330,6 +330,7 @@ export default function AthleteView({ athlete, blocksByMesocycle }: Props) {
             onProgressChange={(ids, setIds) => saveProgress(selectedDailyBlock, ids, setIds)}
             isSessionDone={isDone(selectedDailyBlock.date)}
             onToggleSessionDone={() => toggleSessionDone(selectedDailyBlock)}
+            streak={isStreakReady ? streak.current : undefined}
             feedback={feedbackByDate[selectedDailyBlock.date]}
             onSaveFeedback={(input) => saveFeedback({
               ...input,

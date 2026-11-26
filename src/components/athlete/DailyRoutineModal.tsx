@@ -1,12 +1,15 @@
-import { useState, useRef, useEffect, useCallback } from 'react';
+import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import type { DailyBlock, SessionFeedback } from '../../types/models';
 import { X, Flame, Dumbbell, Trophy, Check, Download, Loader2, MessageSquare } from 'lucide-react';
-import SessionFeedbackForm, { type FeedbackInput } from './SessionFeedbackForm';
+import SessionFeedbackForm, { buildExerciseFeedback, type FeedbackDraft, type FeedbackInput } from './SessionFeedbackForm';
 import type { SaveFeedbackResult } from '../../hooks/useSessionFeedback';
 import Toast, { type ToastState } from '../shared/Toast';
 import ExerciseCard, { formatWeight } from './routine/ExerciseCard';
 import RestTimer from './routine/RestTimer';
 import { useRoutineSession } from './routine/useRoutineSession';
+import SessionSummary from './routine/SessionSummary';
+import { computeSessionStats } from './routine/sessionStats';
+import { beep, vibrate } from '../../utils/haptics';
 import { useWakeLock } from '../../hooks/useWakeLock';
 
 interface Props {
@@ -23,6 +26,8 @@ interface Props {
   // Sesiones sin ejercicios: se marcan como hechas a mano
   isSessionDone?: boolean;
   onToggleSessionDone?: () => void;
+  // Racha actual (se muestra en el resumen de fin de sesión)
+  streak?: number;
 }
 
 // Selector estándar de elementos enfocables, para el focus trap
@@ -33,10 +38,14 @@ const FOCUSABLE_SELECTOR =
 // ── Componente principal ─────────────────────────────────────────────────────
 
 export default function DailyRoutineModal({
-  block, onClose, feedback, onSaveFeedback, savedProgress, savedSetIds, onProgressChange, isSessionDone, onToggleSessionDone,
+  block, onClose, feedback, onSaveFeedback, savedProgress, savedSetIds, onProgressChange, isSessionDone, onToggleSessionDone, streak,
 }: Props) {
-  // "routine": la rutina del día · "feedback": el formulario para el coach
-  const [view, setView] = useState<'routine' | 'feedback'>('routine');
+  // "routine": la rutina del día · "feedback": el formulario para el coach · "summary": fin de sesión
+  const [view, setView] = useState<'routine' | 'feedback' | 'summary'>('routine');
+  // El formulario completo vuelve a la vista desde la que se abrió
+  const [feedbackFrom, setFeedbackFrom] = useState<'routine' | 'summary'>('routine');
+  const [feedbackDraft, setFeedbackDraft] = useState<FeedbackDraft | undefined>(undefined);
+  const [celebrate, setCelebrate] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
   // Referencia estable: si cambiara en cada render, el temporizador del Toast se reiniciaría sin parar
   const dismissToast = useCallback(() => setToast(null), []);
@@ -44,6 +53,7 @@ export default function DailyRoutineModal({
   const { exercises, progress, openSetsIds, toggleSet, toggleExercise, toggleSetsOpen, timer, soundOn, toggleSound } =
     useRoutineSession({ block, savedProgress, savedSetIds, onProgressChange });
   const completedExercises = progress.exercises;
+  const stats = useMemo(() => computeSessionStats(exercises, progress), [exercises, progress]);
 
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
   const [playingVideoId, setPlayingVideoId] = useState<string | null>(null);
@@ -117,6 +127,34 @@ export default function DailyRoutineModal({
     // Montaje único a propósito: ver comentario de requestCloseRef arriba.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Fin de sesión: salta solo cuando la sesión PASA a completa con la rutina abierta
+  // (si ya estaba completa al abrir, no se repite el festejo)
+  const isComplete = stats.totalExercises > 0 ? stats.exercisesDone === stats.totalExercises : !!isSessionDone;
+  const wasComplete = useRef(isComplete);
+  const skipRest = timer.skip;
+  useEffect(() => {
+    const was = wasComplete.current;
+    wasComplete.current = isComplete;
+    if (was || !isComplete) return;
+    skipRest();
+    setCelebrate(true);
+    setView('summary');
+    vibrate([60, 40, 60, 40, 140]);
+    if (soundOn) beep();
+  }, [isComplete, skipRest, soundOn]);
+
+  const openSummary = () => {
+    timer.skip();
+    setCelebrate(false);
+    setView('summary');
+  };
+
+  const openFeedback = (from: 'routine' | 'summary', draft?: FeedbackDraft) => {
+    setFeedbackFrom(from);
+    setFeedbackDraft(draft);
+    setView('feedback');
+  };
 
   const toggleVideo = useCallback((id: string) => {
     setPlayingVideoId(prev => (prev === id ? null : id));
@@ -197,7 +235,7 @@ export default function DailyRoutineModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="routine-modal-title"
-        className={`bg-[var(--ink-950)] w-full max-w-3xl sm:rounded-3xl rounded-t-3xl shadow-2xl flex flex-col h-[95vh] sm:h-auto sm:max-h-[90vh] border border-[var(--line-800)] transition-all duration-200 ${
+        className={`bg-[var(--ink-950)] w-full max-w-3xl sm:rounded-3xl rounded-t-3xl shadow-2xl flex flex-col h-[95dvh] sm:h-auto sm:max-h-[90vh] border border-[var(--line-800)] transition-all duration-200 ${
           isClosing
             ? 'opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95'
             : 'opacity-100 animate-in slide-in-from-bottom-full sm:slide-in-from-bottom-8 duration-300'
@@ -235,19 +273,35 @@ export default function DailyRoutineModal({
           </div>
         </div>
 
-        {view === 'feedback' ? (
+        {view === 'summary' ? (
+          <SessionSummary
+            stats={stats}
+            streak={streak}
+            celebrate={celebrate}
+            existing={feedback}
+            onSendQuick={(draft) => onSaveFeedback({
+              ...draft,
+              exercises: buildExerciseFeedback(block, feedback),
+              completedExerciseIds: completedExercises,
+            })}
+            onDetail={(draft) => openFeedback('summary', draft)}
+            onBackToRoutine={() => setView('routine')}
+            onClose={requestClose}
+          />
+        ) : view === 'feedback' ? (
           <SessionFeedbackForm
             block={block}
             existing={feedback}
+            draft={feedbackDraft}
             onSave={(input) => onSaveFeedback({ ...input, completedExerciseIds: completedExercises })}
             onDone={(result) => {
-              setView('routine');
+              setView(feedbackFrom);
               setToast({
                 type: 'success',
                 message: result === 'queued' ? 'Guardado. Se envía a tu coach cuando vuelva la conexión.' : 'Feedback enviado a tu coach.',
               });
             }}
-            onBack={() => setView('routine')}
+            onBack={() => setView(feedbackFrom)}
           />
         ) : (
         <>
@@ -337,21 +391,21 @@ export default function DailyRoutineModal({
         {/* FOOTER MODAL */}
         <div className="shrink-0 p-3 sm:p-4 bg-[var(--ink-900)] border-t border-[var(--line-800)] flex flex-col gap-2 pb-6 sm:pb-4">
           <button
-            onClick={() => setView('feedback')}
+            onClick={() => openFeedback('routine')}
             className="w-full font-bold py-3 px-6 rounded-xl transition-all active:scale-95 flex items-center justify-center gap-2 bg-[var(--ink-800)] hover:bg-[var(--line-800)] text-[var(--mist-100)] border border-[var(--line-800)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--signal-500)]"
           >
             <MessageSquare size={18} className="text-[var(--signal-500)]" />
             {feedback ? 'Editar tu feedback para el coach' : 'Contale a tu coach cómo te fue'}
           </button>
           <button
-            onClick={requestClose}
+            onClick={isComplete ? openSummary : requestClose}
             className={`w-full font-black py-3.5 px-6 rounded-xl transition-all shadow-lg active:scale-95 flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--ink-900)] ${
-              progressPercentage === 100
+              isComplete
                 ? 'bg-[var(--pulse-500)] hover:brightness-95 text-white shadow-[var(--pulse-500)]/30 focus-visible:ring-[var(--pulse-500)]'
                 : 'bg-[var(--signal-500)] hover:bg-[var(--signal-600)] text-white shadow-[var(--signal-500)]/20 focus-visible:ring-[var(--signal-500)]'
             }`}
           >
-            {progressPercentage === 100 ? <><Check size={20} strokeWidth={3} /> ¡Sesión Completada!</> : 'Cerrar Sesión'}
+            {isComplete ? <><Check size={20} strokeWidth={3} /> ¡Sesión Completada! Ver resumen</> : 'Cerrar Sesión'}
           </button>
         </div>
         </>
