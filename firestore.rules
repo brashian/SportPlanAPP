@@ -130,6 +130,21 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // Testeos físicos (fuerza xRM y saltos): los carga el coach dueño; el atleta solo los lee
+    match /athleteTests/{testId} {
+      function validTest(data) {
+        return data.kind in ['fuerza', 'salto'] && data.exercise is string && data.date is string;
+      }
+      allow read: if isAuth() && (resource.data.coachId == me() || isAthleteSelf(resource.data.athleteId));
+      allow create: if isAuth() && request.resource.data.coachId == me()
+        && isCoachOf(request.resource.data.athleteId) && validTest(request.resource.data);
+      allow update: if isAuth() && resource.data.coachId == me()
+        && request.resource.data.coachId == me()
+        && request.resource.data.athleteId == resource.data.athleteId
+        && validTest(request.resource.data);
+      allow delete: if isAuth() && resource.data.coachId == me();
+    }
+
     // ── Clubes ───────────────────────────────────────────────────────────────
     match /clubs/{clubId} {
       allow read, delete: if isAuth() && resource.data.coachId == me();

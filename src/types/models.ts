@@ -127,7 +127,25 @@ export interface Macrocycle {
 // ----------------------------------------------------------------------------
 // Atleta
 // ----------------------------------------------------------------------------
-export interface Athlete {
+export type Laterality = "Derecha" | "Izquierda" | "Ambas";
+export const LATERALITIES: Laterality[] = ["Derecha", "Izquierda", "Ambas"];
+
+// Datos de la ficha del atleta (los carga el coach; el atleta los ve en solo lectura).
+// Todos opcionales: los atletas creados antes de la ficha no los tienen.
+export interface AthleteProfile {
+  dni?: string;
+  birthDate?: string; // ISO "yyyy-MM-dd"
+  position?: string; // posición o puesto
+  heightCm?: number | null;
+  weightKg?: number | null;
+  dominantHand?: Laterality | null;
+  dominantFoot?: Laterality | null;
+  emergencyContactName?: string;
+  emergencyContactPhone?: string;
+  healthNotes?: string; // lesiones, alergias, etc.
+}
+
+export interface Athlete extends AthleteProfile {
   id: string;
   firstName: string;
   lastName: string;
@@ -142,6 +160,19 @@ export interface Athlete {
 
 export function athleteFullName(athlete: Pick<Athlete, "firstName" | "lastName">): string {
   return `${athlete.firstName} ${athlete.lastName}`.trim();
+}
+
+// Lo que guarda el coach al crear o editar un atleta
+export type AthleteInput = Pick<Athlete, "firstName" | "lastName" | "sport"> & { email?: string; phone?: string } & AthleteProfile;
+
+// Edad en años cumplidos a partir de "yyyy-MM-dd" (null si no hay fecha válida)
+export function athleteAge(birthDate?: string, today: Date = new Date()): number | null {
+  const m = birthDate?.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return null;
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  let age = today.getFullYear() - y;
+  if (today.getMonth() + 1 < mo || (today.getMonth() + 1 === mo && today.getDate() < d)) age -= 1;
+  return age >= 0 && age < 120 ? age : null;
 }
 
 export interface Coach {
@@ -264,6 +295,31 @@ export interface AthleteStats {
   weekDone: number;
   updatedAt: string;
 }
+
+// ----------------------------------------------------------------------------
+// Testeos físicos (colección "athleteTests"): un documento por testeo
+// ----------------------------------------------------------------------------
+export type TestKind = "fuerza" | "salto";
+
+export interface AthleteTest {
+  id: string;
+  athleteId: string;
+  coachId: string;
+  date: string; // ISO "yyyy-MM-dd"
+  kind: TestKind;
+  exercise: string; // "Sentadilla", "CMJ"...
+  reps: number | null; // fuerza: el x de xRM
+  weightKg: number | null; // fuerza
+  valueCm: number | null; // salto
+  notes: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export const TEST_SUGGESTIONS: Record<TestKind, string[]> = {
+  fuerza: ["Sentadilla", "Press banca", "Peso muerto", "Press militar"],
+  salto: ["CMJ", "Squat Jump", "Abalakov", "Salto horizontal"],
+};
 
 export interface MonthlyRoutine {
   id: string;

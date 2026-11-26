@@ -13,7 +13,7 @@
     "test:rules": "firebase emulators:exec --only firestore --project demo-sportplan \"node --test tests/firestore.rules.test.mjs\"",
     "deploy:rules": "firebase deploy --only firestore:rules",
     "test:streak": "node --experimental-strip-types --test tests/streak.test.mjs",
-    "test:unit": "node --experimental-strip-types --test tests/streak.test.mjs tests/exerciseSets.test.mjs tests/routineProgress.test.mjs tests/sessionStats.test.mjs"
+    "test:unit": "node --experimental-strip-types --test tests/streak.test.mjs tests/exerciseSets.test.mjs tests/routineProgress.test.mjs tests/sessionStats.test.mjs tests/athleteAge.test.mjs tests/athleteForm.test.mjs tests/athleteTests.test.mjs"
   },
   "dependencies": {
     "firebase": "^12.15.0",

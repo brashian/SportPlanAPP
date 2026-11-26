@@ -1,10 +1,10 @@
 import React, { useEffect, useState, useCallback, Suspense } from "react";
-import { useParams, Link, useNavigate } from "react-router-dom";
+import { useParams, Link, useNavigate, useSearchParams } from "react-router-dom";
 import { collection, query, where, getDocs, doc, setDoc, updateDoc, deleteDoc } from "firebase/firestore";
 import { db } from "../../firebase";
-import type { Athlete, Mesocycle, MesocyclePhase, Macrocycle, MonthlyRoutine } from "../../types/models";
+import type { Athlete, AthleteInput, Mesocycle, MesocyclePhase, Macrocycle, MonthlyRoutine } from "../../types/models";
 import MonthlyRoutineManager from "./MonthlyRoutineManager";
-import { ChevronLeft, Plus, Calendar, SearchX } from "lucide-react";
+import { ChevronLeft, Plus, Calendar, SearchX, UserRound, ClipboardList } from "lucide-react";
 import Toast, { type ToastState } from "../shared/Toast";
 import ConfirmDeleteModal from "../shared/ConfirmDeleteModal";
 import AthleteHeader from "./athlete-detail/AthleteHeader";
@@ -12,9 +12,13 @@ import MacrocycleCard from "./athlete-detail/MacrocycleCard";
 import MacrocycleFormModal from "./athlete-detail/MacrocycleFormModal";
 import MesocycleFormModal from "./athlete-detail/MesocycleFormModal";
 import EditAthleteModal from "./athlete-detail/EditAthleteModal";
+import AthleteTabs, { type AthleteTab } from "./athlete-detail/AthleteTabs";
+import ProfileTab from "./athlete-detail/ProfileTab";
+import { athleteToForm, EMPTY_ATHLETE_FORM, formToAthleteInput } from "./athlete-detail/athleteForm";
 import PasteTemplateModal from "./athlete-detail/PasteTemplateModal";
 import InjectRoutineModal from "./athlete-detail/InjectRoutineModal";
 import GlobalLoader from "../ui/GlobalLoader";
+import { SkeletonCard } from "../ui/Skeleton";
 import AthleteDetailSkeleton from "./athlete-detail/AthleteDetailSkeleton";
 import { lazyWithRetry } from "../../utils/lazyWithRetry";
 import { sortMesosByStart } from "./athlete-detail/dateHelpers";
@@ -29,6 +33,16 @@ import { useAthleteStats } from "../../hooks/useAthleteStats";
 // El editor trae Quill (~240 kB): se descarga recién al abrir "Cargar Sesión" / "Editar"
 const DailyBlockEditorModal = lazyWithRetry(() => import("./athlete-detail/DailyBlockEditorModal"));
 
+// La pestaña de testeos se descarga recién al abrirla
+const TestsTab = lazyWithRetry(() => import("./athlete-detail/TestsTab"));
+
+type TabId = "planificacion" | "perfil" | "testeos";
+const TABS: AthleteTab<TabId>[] = [
+  { id: "planificacion", label: "Planificación", icon: <Calendar size={16} /> },
+  { id: "perfil", label: "Perfil", icon: <UserRound size={16} /> },
+  { id: "testeos", label: "Testeos", icon: <ClipboardList size={16} /> },
+];
+
 interface AthleteDetailViewProps {
   athletes: Athlete[];
   // true mientras CoachApp sigue trayendo la lista (ej. se entró directo a /athletes/:id)
@@ -42,7 +56,7 @@ interface AthleteDetailViewProps {
   onDeleteMesocycle: (macrocycleId: string, mesocycleId: string) => void;
   // Sin UI por ahora (los mesociclos se muestran ordenados por fecha); se mantiene para un futuro drag & drop
   onReorderMesocycles: (macrocycleId: string, reordered: Mesocycle[]) => void;
-  onUpdateAthlete: (athleteId: string, data: { name: string; sport: string; email?: string; phone?: string }) => Promise<void>;
+  onUpdateAthlete: (athleteId: string, data: AthleteInput) => Promise<void>;
   onDeleteAthlete: (athleteId: string) => Promise<boolean>;
 }
 
@@ -56,7 +70,11 @@ export default function AthleteDetailView({
   const [isLoadingMacros, setIsLoadingMacros] = useState(true);
 
   const [isEditAthleteModalOpen, setIsEditAthleteModalOpen] = useState(false);
-  const [athleteFormData, setAthleteFormData] = useState<AthleteFormData>({ name: "", sport: "", email: "", phone: "" });
+  const [athleteFormData, setAthleteFormData] = useState<AthleteFormData>(EMPTY_ATHLETE_FORM);
+  // Pestaña activa en la URL (?tab=perfil): el botón "atrás" y los links la respetan
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tab: TabId = TABS.some((t) => t.id === searchParams.get("tab")) ? (searchParams.get("tab") as TabId) : "planificacion";
+  const changeTab = (id: TabId) => setSearchParams(id === "planificacion" ? {} : { tab: id }, { replace: true });
 
   const [athleteToDelete, setAthleteToDelete] = useState(false);
   const [macroToDelete, setMacroToDelete] = useState<string | null>(null);
@@ -92,12 +110,7 @@ export default function AthleteDetailView({
 
   const handleOpenEditAthlete = () => {
     if (!athlete) return;
-    setAthleteFormData({
-      name: athlete.name || "",
-      sport: athlete.sport || "",
-      email: athlete.email || "",
-      phone: athlete.phone || ""
-    });
+    setAthleteFormData(athleteToForm(athlete));
     setIsEditAthleteModalOpen(true);
   };
 
@@ -106,7 +119,7 @@ export default function AthleteDetailView({
     if (!athlete) return;
     setIsSubmitting(true);
     try {
-      await onUpdateAthlete(athlete.id, athleteFormData);
+      await onUpdateAthlete(athlete.id, formToAthleteInput(athleteFormData));
       setIsEditAthleteModalOpen(false);
       showToast('success', 'Perfil actualizado.');
     } catch (e) {
@@ -223,7 +236,21 @@ export default function AthleteDetailView({
 
       <RecentFeedbackCard feedbackByDate={feedbackByDate} onSeen={markSeen} />
 
-      <div className="mt-8">
+      <AthleteTabs tabs={TABS} active={tab} onChange={changeTab} />
+
+      {tab === "perfil" ? (
+        <div role="tabpanel" id="athlete-panel-perfil" aria-labelledby="athlete-tab-perfil">
+          <ProfileTab athlete={athlete} onEdit={handleOpenEditAthlete} />
+        </div>
+      ) : tab === "testeos" ? (
+        <div role="tabpanel" id="athlete-panel-testeos" aria-labelledby="athlete-tab-testeos">
+          <Suspense fallback={<SkeletonCard />}>
+            <TestsTab athlete={athlete} onToast={showToast} />
+          </Suspense>
+        </div>
+      ) : (
+      <div role="tabpanel" id="athlete-panel-planificacion" aria-labelledby="athlete-tab-planificacion" className="space-y-8">
+      <div>
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
           <div>
             <h2 className="text-xl sm:text-2xl font-display font-bold text-[var(--mist-100)] uppercase tracking-wide flex items-center gap-2">
@@ -307,6 +334,8 @@ export default function AthleteDetailView({
           }
         }}
       />
+      </div>
+      )}
 
       {/* MODALES */}
       {injection.isImportModalOpen && injection.importMeso && (

@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { collection, getDocs, query, where } from "firebase/firestore";
 import { Users, Search, Plus, X, ChevronRight, Activity, Loader2, AlertCircle, MessageSquare, Flame } from "lucide-react";
 import { auth, db } from "../../firebase";
-import type { Athlete, AthleteStats } from "../../types/models";
+import type { Athlete, AthleteInput, AthleteStats } from "../../types/models";
 import { athleteFullName } from "../../types/models";
 import ModalShell from "../shared/ModalShell";
 import { Skeleton } from "../ui/Skeleton";
@@ -14,7 +14,7 @@ interface Props {
   isLoading: boolean;
   // true mientras llegan los macrociclos (solo afecta al contador de cada tarjeta)
   areMacrosLoading: boolean;
-  onCreateAthlete: (data: { name: string; sport: string; email?: string; phone?: string }) => Promise<void>;
+  onCreateAthlete: (data: AthleteInput) => Promise<void>;
 }
 
 // Skeleton de la grilla: muestra la forma de las tarjetas que están por llegar
@@ -109,9 +109,9 @@ export default function AthleteListView({ athletes, isLoading, areMacrosLoading,
     setFormError(null);
     setIsSubmitting(true);
     try {
-      const nameCombo = `${formData.firstName} ${formData.lastName}`.trim();
       await onCreateAthlete({
-        name: nameCombo, sport: formData.sport, email: formData.email, phone: formData.phone,
+        firstName: formData.firstName, lastName: formData.lastName,
+        sport: formData.sport, email: formData.email, phone: formData.phone,
       });
       closeModal();
       setFormData({ firstName: "", lastName: "", sport: "", email: "", phone: "" });

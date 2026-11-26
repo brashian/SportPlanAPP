@@ -1,5 +1,6 @@
 import React, { useState } from "react";
-import { Menu, X, LogOut } from "lucide-react";
+import { Menu, X, LogOut, CalendarDays, UserRound, ClipboardList } from "lucide-react";
+import { NavLink } from "react-router-dom";
 import { signOut } from "firebase/auth";
 import { auth } from "../../firebase";
 import BrandLogo from '../ui/BrandLogo';
@@ -22,6 +23,12 @@ const tokens = {
   "--signal-600": "#E64A0F",
   "--pulse-500": "#34D399",
 } as React.CSSProperties;
+
+const NAV_ITEMS = [
+  { to: "/", label: "Mi semana", icon: CalendarDays },
+  { to: "/perfil", label: "Mi perfil", icon: UserRound },
+  { to: "/testeos", label: "Mis testeos", icon: ClipboardList },
+];
 
 export default function AthleteLayout({ athleteName, children }: Props) {
   const [isOpen, setIsOpen] = useState(false);
@@ -59,7 +66,21 @@ export default function AthleteLayout({ athleteName, children }: Props) {
           </p>
         </div>
 
-        <nav className="flex-1 px-4 py-6 overflow-y-auto custom-scrollbar"></nav>
+        <nav className="flex-1 px-4 py-6 overflow-y-auto custom-scrollbar space-y-2" aria-label="Secciones">
+          {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
+            <NavLink
+              key={to}
+              to={to}
+              end
+              onClick={() => setIsOpen(false)}
+              className={({ isActive }) => `flex items-center gap-3 px-4 py-3 rounded-xl font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--signal-500)] ${
+                isActive ? "bg-[var(--signal-500)]/15 text-[var(--signal-500)]" : "text-[var(--mist-300)] hover:bg-[var(--ink-800)]"
+              }`}
+            >
+              <Icon size={18} /> {label}
+            </NavLink>
+          ))}
+        </nav>
 
         <div className="p-4 border-t border-[var(--line-800)] flex flex-col gap-4">
           <button onClick={() => signOut(auth)} className="flex items-center justify-center gap-3 px-4 py-3 w-full text-red-400 bg-red-500/10 hover:bg-red-500/20 rounded-xl transition-all font-bold">

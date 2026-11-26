@@ -1,4 +1,4 @@
-import type { ExerciseSet, MesocyclePhase, VolumeLevel } from "../../../types/models";
+import type { ExerciseSet, Laterality, MesocyclePhase, VolumeLevel } from "../../../types/models";
 
 // Tipos de los formularios de AthleteDetailView, compartidos con sus modales.
 
@@ -15,11 +15,23 @@ export interface MesoFormData {
   endDate: string;
 }
 
+// Formulario "Editar perfil": todo como texto (altura y peso se convierten al guardar)
 export interface AthleteFormData {
-  name: string;
-  sport: string;
+  firstName: string;
+  lastName: string;
+  dni: string;
+  birthDate: string;
   email: string;
   phone: string;
+  emergencyContactName: string;
+  emergencyContactPhone: string;
+  sport: string;
+  position: string;
+  dominantHand: Laterality | "";
+  dominantFoot: Laterality | "";
+  heightCm: string;
+  weightKg: string;
+  healthNotes: string;
 }
 
 export interface BlockExerciseForm {

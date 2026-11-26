@@ -1,6 +1,6 @@
 import { useState, useEffect, Suspense } from "react";
 import { Routes, Route, Navigate } from "react-router-dom";
-import type { AuthUser, Athlete, DailyBlock, Mesocycle, MesocyclePhase, Macrocycle, UserRole } from "./types/models";
+import type { AuthUser, Athlete, AthleteInput, DailyBlock, Mesocycle, MesocyclePhase, Macrocycle, UserRole } from "./types/models";
 import { db, auth } from "./firebase";
 import { collection, doc, setDoc, getDoc, getDocs, query, where, updateDoc, arrayUnion, deleteDoc, writeBatch } from "firebase/firestore";
 import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
@@ -16,11 +16,25 @@ const AthleteListView = lazyWithRetry(() => import("./components/coach/AthleteLi
 const AthleteDetailView = lazyWithRetry(() => import("./components/coach/AthleteDetailView"));
 const AthleteLayout = lazyWithRetry(() => import("./components/athlete/AthleteLayout"));
 const AthleteView = lazyWithRetry(() => import("./components/athlete/AthleteView"));
+const AthleteProfileView = lazyWithRetry(() => import("./components/athlete/AthleteProfileView"));
+const AthleteTestsView = lazyWithRetry(() => import("./components/athlete/AthleteTestsView"));
 const RoutineLibrary = lazyWithRetry(() => import("./components/coach/RoutineLibrary"));
 
 // Firebase Auth devuelve los emails en minúsculas; guardamos y buscamos igual
 // para que el vínculo coach → atleta no dependa de cómo se tipeó el email.
 const normalizeEmail = (email?: string) => (email ?? "").trim().toLowerCase();
+
+// Firestore rechaza campos "undefined": se descartan antes de guardar
+function athletePayload(data: AthleteInput) {
+  const firstName = data.firstName.trim();
+  const lastName = data.lastName.trim();
+  const payload: Record<string, unknown> = {
+    ...data, firstName, lastName, name: `${firstName} ${lastName}`.trim(),
+    email: normalizeEmail(data.email), phone: data.phone ?? "",
+  };
+  Object.keys(payload).forEach((key) => payload[key] === undefined && delete payload[key]);
+  return payload as unknown as AthleteInput & { name: string; email: string; phone: string };
+}
 
 // Lunes de la semana actual en formato YYYY-MM-DD (hora local), igual que "Tu Semana"
 function mondayOfCurrentWeek() {
@@ -129,10 +143,10 @@ function CoachApp({ currentUser }: { currentUser: AuthUser }) {
         const querySnapshot = await getDocs(q);
         querySnapshot.forEach((doc) => {
           const data = doc.data();
+          // Se copian todos los campos (incluida la ficha: DNI, altura, etc.)
           fetchedAthletes.push({
-            id: doc.id, coachId: data.coachId, name: data.name, firstName: data.firstName || "",
-            lastName: data.lastName || "", sport: data.sport, email: data.email || "",
-            phone: data.phone || "", macrocycles: data.macrocycles || [],
+            ...data, id: doc.id, firstName: data.firstName || "", lastName: data.lastName || "",
+            email: data.email || "", phone: data.phone || "", macrocycles: data.macrocycles || [],
           } as Athlete);
         });
         setAthletes(fetchedAthletes);
@@ -166,13 +180,10 @@ function CoachApp({ currentUser }: { currentUser: AuthUser }) {
     fetchAthletes();
   }, [coachId]);
 
-  async function handleCreateAthlete(data: { name: string; sport: string; email?: string; phone?: string; }) {
+  async function handleCreateAthlete(data: AthleteInput) {
     try {
       const newAthleteRef = doc(collection(db, "athletes"));
-      const newAthlete: Athlete = {
-        id: newAthleteRef.id, coachId: coachId, name: data.name, firstName: "", lastName: "",
-        sport: data.sport, email: normalizeEmail(data.email), phone: data.phone || "", macrocycles: [],
-      };
+      const newAthlete: Athlete = { ...athletePayload(data), id: newAthleteRef.id, coachId: coachId, macrocycles: [] };
       await setDoc(newAthleteRef, newAthlete);
       setAthletes((prev) => [...prev, newAthlete]);
     } catch (error) {
@@ -181,10 +192,11 @@ function CoachApp({ currentUser }: { currentUser: AuthUser }) {
     }
   }
 
-  async function handleUpdateAthlete(athleteId: string, data: { name: string; sport: string; email?: string; phone?: string }) {
+  async function handleUpdateAthlete(athleteId: string, data: AthleteInput) {
     try {
-      const payload = { ...data, email: normalizeEmail(data.email) };
-      await updateDoc(doc(db, "athletes", athleteId), payload);
+      const payload = athletePayload(data);
+      const fields: Record<string, unknown> = { ...payload };
+      await updateDoc(doc(db, "athletes", athleteId), fields);
       setAthletes((prev) => prev.map((a) => a.id === athleteId ? { ...a, ...payload } : a));
     } catch (error) {
       console.error("Error al actualizar el atleta:", error);
@@ -196,10 +208,11 @@ function CoachApp({ currentUser }: { currentUser: AuthUser }) {
   // atómica: o se borra todo, o no se borra nada (sin documentos huérfanos).
   async function handleDeleteAthlete(athleteId: string) {
     try {
-      const [macroSnap, routinesSnap] = await Promise.all([
+      const [macroSnap, routinesSnap, testsSnap] = await Promise.all([
         getDocs(query(collection(db, "macrocycles"), where("athleteId", "==", athleteId))),
         // El filtro por coachId lo exigen las reglas de Firestore para poder listar
         getDocs(query(collection(db, "monthlyRoutines"), where("athleteId", "==", athleteId), where("coachId", "==", coachId))),
+        getDocs(query(collection(db, "athleteTests"), where("athleteId", "==", athleteId), where("coachId", "==", coachId))),
       ]);
 
       const batch = writeBatch(db);
@@ -209,6 +222,7 @@ function CoachApp({ currentUser }: { currentUser: AuthUser }) {
         batch.delete(macroDoc.ref);
       });
       routinesSnap.forEach((routineDoc) => batch.delete(routineDoc.ref));
+      testsSnap.forEach((testDoc) => batch.delete(testDoc.ref));
       batch.delete(doc(db, "athletes", athleteId));
       await batch.commit();
 
@@ -471,7 +485,14 @@ function AthleteApp({ currentUser }: { currentUser: AuthUser }) {
 
   return (
     <AthleteLayout athleteName={fullName}>
-      <AthleteView athlete={athlete} blocksByMesocycle={blocksByMesocycle} />
+      <Suspense fallback={<GlobalLoader />}>
+      <Routes>
+        <Route index element={<AthleteView athlete={athlete} blocksByMesocycle={blocksByMesocycle} />} />
+        <Route path="perfil" element={<AthleteProfileView athlete={athlete} />} />
+        <Route path="testeos" element={<AthleteTestsView athlete={athlete} />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+      </Suspense>
     </AthleteLayout>
   );
 }

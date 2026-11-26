@@ -224,6 +224,44 @@ describe("progreso y racha", () => {
   });
 });
 
+const athleteTest = (overrides = {}) => ({
+  id: "t1", athleteId: "a1", coachId: COACH_A, date: "2026-03-10", kind: "fuerza", exercise: "Sentadilla",
+  reps: 3, weightKg: 120, valueCm: null, notes: "", createdAt: "x", updatedAt: "x", ...overrides,
+});
+
+describe("testeos", () => {
+  test("el coach dueño carga, edita, lista y borra testeos", async () => {
+    await assertSucceeds(setDoc(doc(coachA(), "athleteTests", "t1"), athleteTest()));
+    await assertSucceeds(updateDoc(doc(coachA(), "athleteTests", "t1"), { weightKg: 125 }));
+    await assertSucceeds(getDocs(query(collection(coachA(), "athleteTests"), where("athleteId", "==", "a1"), where("coachId", "==", COACH_A))));
+    await assertSucceeds(deleteDoc(doc(coachA(), "athleteTests", "t1")));
+  });
+  test("el atleta lista sus testeos pero no los escribe", async () => {
+    await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), "athleteTests", "t1"), athleteTest()));
+    await assertSucceeds(getDocs(query(collection(athlete(), "athleteTests"), where("athleteId", "==", "a1"))));
+    await assertFails(setDoc(doc(athlete(), "athleteTests", "t2"), athleteTest({ id: "t2" })));
+    await assertFails(updateDoc(doc(athlete(), "athleteTests", "t1"), { weightKg: 200 }));
+    await assertFails(deleteDoc(doc(athlete(), "athleteTests", "t1")));
+  });
+  test("otro coach no ve ni toca testeos ajenos", async () => {
+    await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), "athleteTests", "t1"), athleteTest()));
+    await assertFails(getDoc(doc(coachB(), "athleteTests", "t1")));
+    await assertFails(setDoc(doc(coachB(), "athleteTests", "t2"), athleteTest({ id: "t2", coachId: COACH_B })));
+    await assertFails(deleteDoc(doc(coachB(), "athleteTests", "t1")));
+  });
+  test("no se cargan a nombre de otro ni con datos inválidos", async () => {
+    await assertFails(setDoc(doc(coachA(), "athleteTests", "t1"), athleteTest({ coachId: COACH_B })));
+    await assertFails(setDoc(doc(coachA(), "athleteTests", "t1"), athleteTest({ kind: "velocidad" })));
+    await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), "athleteTests", "t1"), athleteTest()));
+    await assertFails(updateDoc(doc(coachA(), "athleteTests", "t1"), { athleteId: "otro" }));
+  });
+  test("sin sesión o un extraño: nada", async () => {
+    await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), "athleteTests", "t1"), athleteTest()));
+    await assertFails(getDoc(doc(anon(), "athleteTests", "t1")));
+    await assertFails(getDoc(doc(stranger(), "athleteTests", "t1")));
+  });
+});
+
 describe("todo lo demás", () => {
   test("colecciones no listadas quedan denegadas", async () => {
     await assertFails(getDoc(doc(coachA(), "dailyBlocks", "x")));
