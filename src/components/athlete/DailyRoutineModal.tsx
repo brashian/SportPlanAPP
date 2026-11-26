@@ -1,10 +1,13 @@
-import React, { useState, useRef, useEffect, useCallback, useMemo, memo } from 'react';
-import type { DailyBlock, Exercise, SessionFeedback } from '../../types/models';
-import { X, Flame, Dumbbell, Trophy, Check, Download, Loader2, PlayCircle, MessageSquare, Timer, ChevronDown } from 'lucide-react';
-import { formatRest, setLabels } from '../shared/exercise/exerciseSets';
+import { useState, useRef, useEffect, useCallback } from 'react';
+import type { DailyBlock, SessionFeedback } from '../../types/models';
+import { X, Flame, Dumbbell, Trophy, Check, Download, Loader2, MessageSquare } from 'lucide-react';
 import SessionFeedbackForm, { type FeedbackInput } from './SessionFeedbackForm';
 import type { SaveFeedbackResult } from '../../hooks/useSessionFeedback';
 import Toast, { type ToastState } from '../shared/Toast';
+import ExerciseCard, { formatWeight } from './routine/ExerciseCard';
+import RestTimer from './routine/RestTimer';
+import { useRoutineSession } from './routine/useRoutineSession';
+import { useWakeLock } from '../../hooks/useWakeLock';
 
 interface Props {
   block: DailyBlock;
@@ -14,247 +17,33 @@ interface Props {
   onSaveFeedback: (input: FeedbackInput & { completedExerciseIds: string[] }) => Promise<SaveFeedbackResult>;
   // Progreso guardado en Firestore (se usa si este celular no tiene uno propio)
   savedProgress?: string[];
-  // Cada cambio de ejercicios tildados (lo guarda AthleteView para la racha)
-  onProgressChange?: (completedExerciseIds: string[]) => void;
+  savedSetIds?: string[];
+  // Cada cambio de tildes (lo guarda AthleteView para la racha y Firestore)
+  onProgressChange?: (completedExerciseIds: string[], completedSetIds: string[]) => void;
   // Sesiones sin ejercicios: se marcan como hechas a mano
   isSessionDone?: boolean;
   onToggleSessionDone?: () => void;
 }
 
-// ── Helpers puros (fuera del componente: no se recrean en cada render) ──────
-
-const getYouTubeEmbedUrl = (url?: string) => {
-  if (!url || url.trim() === "") return null;
-  const match = url.match(/(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([^&\n?#]+)/);
-  return match ? `https://www.youtube-nocookie.com/embed/${match[1]}?autoplay=1&rel=0&modestbranding=1` : null;
-};
-
-const formatWeight = (weight?: string) => {
-  if (!weight || weight.trim() === "") return "";
-  const w = weight.trim();
-  if (w.toLowerCase().includes("kg") || w.toLowerCase().includes("%") || w.toLowerCase().includes("lb") || w.toLowerCase().includes("seg")) return w;
-  return `${w} kg`;
-};
-
-// Paleta de grupos sobre fondo oscuro (antes eran tintes pastel pensados para
-// un modal claro: bg-blue-50/40, etc. — no se leían sobre ink/mist).
-const GROUP_COLORS = [
-  { bg: "bg-blue-500/10 border-blue-500/30", badge: "bg-blue-500 text-white" },
-  { bg: "bg-emerald-500/10 border-emerald-500/30", badge: "bg-emerald-500 text-white" },
-  { bg: "bg-purple-500/10 border-purple-500/30", badge: "bg-purple-500 text-white" },
-  { bg: "bg-amber-500/10 border-amber-500/30", badge: "bg-amber-500 text-white" },
-  { bg: "bg-rose-500/10 border-rose-500/30", badge: "bg-rose-500 text-white" },
-  { bg: "bg-cyan-500/10 border-cyan-500/30", badge: "bg-cyan-500 text-white" },
-];
-
-const getAthleteBlockColor = (groupId?: string) => {
-  if (!groupId || groupId.trim() === "") return { bg: "bg-[var(--ink-800)] border-[var(--line-800)]", badge: "" };
-  let hash = 0;
-  for (let i = 0; i < groupId.length; i++) hash += groupId.toUpperCase().charCodeAt(i);
-  return GROUP_COLORS[hash % GROUP_COLORS.length];
-};
-
 // Selector estándar de elementos enfocables, para el focus trap
 const FOCUSABLE_SELECTOR =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
-// ── Subcomponente memoizado: cada ejercicio solo re-renderiza si cambian SUS props ──
-
-interface ExerciseCardProps {
-  ex: Exercise;
-  isCompleted: boolean;
-  isVideoOpen: boolean;
-  onToggleComplete: (id: string) => void;
-  onToggleVideo: (id: string) => void;
-}
-
-const ExerciseCard = memo(function ExerciseCard({
-  ex,
-  isCompleted,
-  isVideoOpen,
-  onToggleComplete,
-  onToggleVideo,
-}: ExerciseCardProps) {
-  const [videoLoaded, setVideoLoaded] = useState(false);
-  const { bg: athleteColor, badge: badgeColor } = getAthleteBlockColor(ex.groupId);
-  const embedUrl = useMemo(() => getYouTubeEmbedUrl(ex.videoUrl), [ex.videoUrl]);
-  const setLabelList = useMemo(() => setLabels(ex.setsDetail ?? []), [ex.setsDetail]);
-  // Detalle serie a serie: la fila muestra el resumen y las series se despliegan a pedido
-  const [isSetsOpen, setIsSetsOpen] = useState(false);
-  const setsDetail = ex.setsDetail ?? [];
-  const approxSets = setsDetail.filter((s) => s.type === 'aproximacion');
-  const effectiveSets = setsDetail.filter((s) => s.type === 'efectiva');
-  // En la fila, "series" son las efectivas (las de aproximación se ven al desplegar)
-  const mainSets = setsDetail.length > 0 ? String(effectiveSets.length || setsDetail.length) : ex.sets;
-
-  // Si se cierra el video, reseteamos el flag de "cargado" para la próxima vez que se abra
-  useEffect(() => {
-    if (!isVideoOpen) setVideoLoaded(false);
-  }, [isVideoOpen]);
-
-  return (
-    <div
-      className={`flex flex-col border rounded-xl overflow-hidden transition-all duration-300 shadow-sm ${athleteColor} ${
-        isCompleted ? 'ring-1 ring-[var(--pulse-500)] opacity-70 bg-[var(--pulse-500)]/5' : 'hover:shadow-md hover:border-[var(--mist-500)]/40'
-      }`}
-    >
-      <div className="p-2.5 sm:p-3 flex items-center justify-between relative gap-2">
-        {ex.groupId && ex.groupId.trim() !== "" && <div className={`absolute left-0 top-0 bottom-0 w-1 ${badgeColor}`}></div>}
-
-        <div className="flex items-center flex-wrap gap-x-2 gap-y-1 flex-1 pl-2">
-          {ex.groupId && ex.groupId.trim() !== "" && (
-            <span className={`text-[10px] font-black px-1.5 py-0.5 rounded uppercase tracking-wider shrink-0 ${badgeColor}`}>{ex.groupId}</span>
-          )}
-
-          <div className={`text-sm sm:text-base leading-snug transition-colors ${isCompleted ? 'text-[var(--mist-500)] line-through decoration-[var(--mist-500)]/50' : 'text-[var(--mist-100)]'}`}>
-            <span className="font-bold">{ex.name}</span>
-            <span className="mx-1.5 text-[var(--mist-500)] font-light">/</span>
-            <span className="font-semibold text-[var(--mist-300)]">{mainSets ? `${mainSets} x ${ex.reps}` : ex.reps}</span>
-            {ex.weight && ex.weight.trim() !== "" && (
-              <>
-                <span className="mx-1.5 text-[var(--mist-500)] font-light">/</span>
-                <span className="font-bold text-[var(--signal-500)]">{formatWeight(ex.weight)}</span>
-              </>
-            )}
-          </div>
-
-          {setsDetail.length > 0 && (
-            <button
-              type="button"
-              onClick={() => setIsSetsOpen((v) => !v)}
-              aria-expanded={isSetsOpen}
-              aria-label={`${isSetsOpen ? 'Ocultar' : 'Ver'} las series de ${ex.name}`}
-              className={`flex items-center gap-1 text-[10px] sm:text-xs font-bold px-2 py-1 rounded-md border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--signal-500)] ${
-                isSetsOpen ? 'bg-[var(--signal-500)]/15 border-[var(--signal-500)]/40 text-[var(--signal-500)]' : 'bg-[var(--ink-900)] border-[var(--line-800)] text-[var(--mist-300)] hover:text-[var(--mist-100)]'
-              }`}
-            >
-              <ChevronDown size={14} className={`transition-transform ${isSetsOpen ? 'rotate-180' : ''}`} />
-              {approxSets.length > 0 ? `${approxSets.length} aprox · ` : ''}{effectiveSets.length} efectiva{effectiveSets.length === 1 ? '' : 's'}
-            </button>
-          )}
-        </div>
-
-        <div className="flex items-center gap-2 shrink-0">
-          {embedUrl && (
-            <button
-              onClick={() => onToggleVideo(ex.id)}
-              aria-expanded={isVideoOpen}
-              aria-label={isVideoOpen ? `Cerrar video de ${ex.name}` : `Ver video de ${ex.name}`}
-              className={`p-2 rounded-lg transition-colors flex items-center gap-1 text-xs font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--signal-500)] ${
-                isVideoOpen ? 'bg-red-500/10 text-red-400' : 'bg-[var(--ink-800)] text-[var(--mist-300)] hover:bg-[var(--line-800)]'
-              }`}
-            >
-              <PlayCircle size={18} className={isVideoOpen ? "text-red-400" : "text-[var(--signal-500)]"} />
-              <span className="hidden sm:inline">{isVideoOpen ? "Cerrar" : "Video"}</span>
-            </button>
-          )}
-
-          <button
-            onClick={() => onToggleComplete(ex.id)}
-            aria-pressed={isCompleted}
-            aria-label={isCompleted ? `Marcar ${ex.name} como pendiente` : `Marcar ${ex.name} como completado`}
-            className={`w-8 h-8 sm:w-10 sm:h-10 rounded-lg flex items-center justify-center transition-all duration-300 active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--signal-500)] ${
-              isCompleted
-                ? 'bg-[var(--pulse-500)] text-white shadow-md shadow-[var(--pulse-500)]/40 border-transparent'
-                : 'bg-[var(--ink-900)] border-2 border-[var(--line-800)] text-[var(--mist-500)] hover:border-[var(--signal-500)] hover:text-[var(--signal-500)]'
-            }`}
-          >
-            <Check size={20} strokeWidth={isCompleted ? 3 : 2} />
-          </button>
-        </div>
-      </div>
-
-      {/* Detalle serie a serie (solo si el coach lo cargó), separado en aproximación y efectivas */}
-      {isSetsOpen && setsDetail.length > 0 && (
-        <div className={`mx-3 mb-3 ml-5 space-y-3 border-t border-[var(--line-800)] pt-3 animate-in slide-in-from-top-2 duration-200 ${isCompleted ? 'opacity-60' : ''}`}>
-          {[
-            { title: 'Series de aproximación', sets: approxSets, isApprox: true },
-            { title: 'Series efectivas', sets: effectiveSets, isApprox: false },
-          ].filter((group) => group.sets.length > 0).map((group) => (
-            <div key={group.title}>
-              <p className={`text-[10px] font-black uppercase tracking-widest mb-1.5 ${group.isApprox ? 'text-[var(--mist-500)]' : 'text-[var(--signal-500)]'}`}>
-                {group.title}
-              </p>
-              <ol className="space-y-1" aria-label={`${group.title} de ${ex.name}`}>
-                {group.sets.map((set) => {
-                  const rest = formatRest(set.restSeconds);
-                  return (
-                    <li key={set.id} className="flex items-center gap-2 sm:gap-3 text-xs sm:text-sm">
-                      <span className={`w-16 shrink-0 text-[10px] sm:text-xs font-black uppercase tracking-wide ${group.isApprox ? 'text-[var(--mist-500)]' : 'text-[var(--signal-500)]'}`}>
-                        {setLabelList[setsDetail.indexOf(set)]}
-                      </span>
-                      <span className={`font-bold ${group.isApprox ? 'text-[var(--mist-300)]' : 'text-[var(--mist-100)]'}`}>
-                        {set.reps || '-'} reps{set.weight.trim() ? <> × {formatWeight(set.weight)}</> : null}
-                      </span>
-                      {rest && (
-                        <span className="ml-auto flex items-center gap-1 text-[var(--mist-500)] font-medium">
-                          <Timer size={12} /> {rest}
-                        </span>
-                      )}
-                    </li>
-                  );
-                })}
-              </ol>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {isVideoOpen && embedUrl && (
-        <div className="w-full bg-black aspect-video relative animate-in slide-in-from-top-2 duration-300">
-          {!videoLoaded && (
-            <div className="absolute inset-0 flex items-center justify-center bg-[var(--ink-950)]">
-              <Loader2 size={28} className="text-white/60 animate-spin" />
-            </div>
-          )}
-          <iframe
-            src={embedUrl}
-            title={`Video demostrativo: ${ex.name}`}
-            className="w-full h-full border-0"
-            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-            allowFullScreen
-            onLoad={() => setVideoLoaded(true)}
-          />
-        </div>
-      )}
-    </div>
-  );
-});
 
 // ── Componente principal ─────────────────────────────────────────────────────
 
 export default function DailyRoutineModal({
-  block, onClose, feedback, onSaveFeedback, savedProgress, onProgressChange, isSessionDone, onToggleSessionDone,
+  block, onClose, feedback, onSaveFeedback, savedProgress, savedSetIds, onProgressChange, isSessionDone, onToggleSessionDone,
 }: Props) {
   // "routine": la rutina del día · "feedback": el formulario para el coach
   const [view, setView] = useState<'routine' | 'feedback'>('routine');
   const [toast, setToast] = useState<ToastState | null>(null);
   // Referencia estable: si cambiara en cada render, el temporizador del Toast se reiniciaría sin parar
   const dismissToast = useCallback(() => setToast(null), []);
-  const progressKey = `routine-progress-${block.id}`;
-
-  // Progreso persistido en localStorage: sobrevive a cerrar la pestaña o la app.
-  // sessionStorage queda como respaldo para el progreso guardado antes del cambio.
-  // Si este celular no tiene el progreso (ej. otro dispositivo), se toma el guardado en Firestore.
-  const [completedExercises, setCompletedExercises] = useState<string[]>(() => {
-    try {
-      const saved = localStorage.getItem(progressKey) ?? sessionStorage.getItem(progressKey);
-      return saved ? JSON.parse(saved) : savedProgress ?? [];
-    } catch {
-      return savedProgress ?? [];
-    }
-  });
-
-  // Avisa los cambios de progreso (para Firestore y la racha), sin reportar el valor inicial
-  const onProgressChangeRef = useRef(onProgressChange);
-  onProgressChangeRef.current = onProgressChange;
-  const lastReported = useRef(JSON.stringify(completedExercises));
-  useEffect(() => {
-    const serialized = JSON.stringify(completedExercises);
-    if (serialized === lastReported.current) return;
-    lastReported.current = serialized;
-    onProgressChangeRef.current?.(completedExercises);
-  }, [completedExercises]);
+  // Tildes por ejercicio y por serie, cronómetro de descanso y apertura del siguiente ejercicio
+  const { exercises, progress, openSetsIds, toggleSet, toggleExercise, toggleSetsOpen, timer, soundOn, toggleSound } =
+    useRoutineSession({ block, savedProgress, savedSetIds, onProgressChange });
+  const completedExercises = progress.exercises;
 
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
   const [playingVideoId, setPlayingVideoId] = useState<string | null>(null);
@@ -263,13 +52,8 @@ export default function DailyRoutineModal({
   const modalRef = useRef<HTMLDivElement>(null);
   const previouslyFocused = useRef<HTMLElement | null>(null);
 
-  useEffect(() => {
-    try {
-      localStorage.setItem(progressKey, JSON.stringify(completedExercises));
-    } catch {
-      // localStorage puede fallar en modo privado; no es crítico, seguimos sin persistir
-    }
-  }, [completedExercises, progressKey]);
+  // En el gimnasio la pantalla no se apaga mientras la rutina está abierta
+  useWakeLock(view === 'routine' && !isClosing);
 
   // Cierre animado: espera a que termine la transición antes de desmontar
   const requestClose = useCallback(() => {
@@ -334,10 +118,6 @@ export default function DailyRoutineModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const toggleExercise = useCallback((id: string) => {
-    setCompletedExercises(prev => (prev.includes(id) ? prev.filter(exId => exId !== id) : [...prev, id]));
-  }, []);
-
   const toggleVideo = useCallback((id: string) => {
     setPlayingVideoId(prev => (prev === id ? null : id));
   }, []);
@@ -399,7 +179,7 @@ export default function DailyRoutineModal({
               </tr>
             </thead>
             <tbody>
-              {block.exercises?.map((ex: any) => (
+              {exercises.map((ex) => (
                 <tr key={ex.id} className="border-b border-gray-200">
                   <td className="p-3 font-bold text-center text-blue-600">{ex.groupId || "-"}</td>
                   <td className="p-3 font-medium text-gray-800">{ex.name}</td>
@@ -514,14 +294,18 @@ export default function DailyRoutineModal({
             </div>
           ) : (
             <div className="space-y-3 pb-4">
-              {block.exercises.map((ex: any) => (
+              {exercises.map((ex) => (
                 <ExerciseCard
                   key={ex.id}
                   ex={ex}
                   isCompleted={completedExercises.includes(ex.id)}
                   isVideoOpen={playingVideoId === ex.id}
+                  isSetsOpen={openSetsIds.includes(ex.id)}
+                  completedSetIds={progress.sets}
                   onToggleComplete={toggleExercise}
                   onToggleVideo={toggleVideo}
+                  onToggleSetsOpen={toggleSetsOpen}
+                  onToggleSet={toggleSet}
                 />
               ))}
             </div>
@@ -535,6 +319,20 @@ export default function DailyRoutineModal({
             </div>
           )}
         </div>
+
+        {/* DESCANSO ENTRE SERIES */}
+        {timer.rest && (
+          <RestTimer
+            rest={timer.rest}
+            isDone={timer.isDone}
+            remainingSeconds={timer.remainingSeconds}
+            progress={timer.progress}
+            soundOn={soundOn}
+            onToggleSound={toggleSound}
+            onAdjust={timer.adjust}
+            onSkip={timer.skip}
+          />
+        )}
 
         {/* FOOTER MODAL */}
         <div className="shrink-0 p-3 sm:p-4 bg-[var(--ink-900)] border-t border-[var(--line-800)] flex flex-col gap-2 pb-6 sm:pb-4">

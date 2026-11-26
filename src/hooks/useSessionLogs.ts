@@ -18,7 +18,7 @@ function readLocalProgress(blockId: string): string[] | null {
   }
 }
 
-function buildLog(athlete: Athlete, block: DailyBlock, completedIds: string[], forceDone = false, previous?: SessionLog): SessionLog {
+function buildLog(athlete: Athlete, block: DailyBlock, completedIds: string[], forceDone = false, previous?: SessionLog, completedSetIds: string[] = []): SessionLog {
   const total = block.exercises?.length ?? 0;
   const completed = forceDone || (total > 0 && completedIds.length >= total);
   const now = new Date().toISOString();
@@ -30,6 +30,7 @@ function buildLog(athlete: Athlete, block: DailyBlock, completedIds: string[], f
     blockId: block.id,
     date: block.date,
     completedExerciseIds: completedIds,
+    completedSetIds,
     totalExercises: total,
     completed,
     completedAt: completed ? previous?.completedAt ?? now : null,
@@ -97,8 +98,8 @@ export function useSessionLogs(athlete: Athlete, blocksByDate: Map<string, Daily
   const pending = useRef<Record<string, SessionLog>>({});
 
   // Al tildar/destildar ejercicios en la rutina
-  const saveProgress = useCallback((block: DailyBlock, completedIds: string[]) => {
-    const log = buildLog(athlete, block, completedIds, false, logsRef.current[block.date]);
+  const saveProgress = useCallback((block: DailyBlock, completedIds: string[], completedSetIds: string[] = []) => {
+    const log = buildLog(athlete, block, completedIds, false, logsRef.current[block.date], completedSetIds);
     setLogsByDate((prev) => ({ ...prev, [block.date]: log }));
     pending.current[block.date] = log;
     window.clearTimeout(timers.current[block.date]);

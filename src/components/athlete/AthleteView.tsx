@@ -326,7 +326,8 @@ export default function AthleteView({ athlete, blocksByMesocycle }: Props) {
             block={selectedDailyBlock}
             onClose={closeDailyModal}
             savedProgress={logsByDate[selectedDailyBlock.date]?.completedExerciseIds}
-            onProgressChange={(ids) => saveProgress(selectedDailyBlock, ids)}
+            savedSetIds={logsByDate[selectedDailyBlock.date]?.completedSetIds}
+            onProgressChange={(ids, setIds) => saveProgress(selectedDailyBlock, ids, setIds)}
             isSessionDone={isDone(selectedDailyBlock.date)}
             onToggleSessionDone={() => toggleSessionDone(selectedDailyBlock)}
             feedback={feedbackByDate[selectedDailyBlock.date]}

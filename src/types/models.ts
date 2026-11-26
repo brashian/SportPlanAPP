@@ -245,6 +245,8 @@ export interface SessionLog {
   blockId: string;
   date: string; // ISO "yyyy-MM-dd"
   completedExerciseIds: string[];
+  // Series tildadas (solo ejercicios con detalle por serie). Ausente en logs anteriores.
+  completedSetIds?: string[];
   totalExercises: number;
   completed: boolean;
   completedAt: string | null;
