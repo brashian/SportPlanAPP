@@ -1,5 +1,5 @@
 import { useEffect, useState, type Dispatch, type FormEvent, type SetStateAction } from "react";
-import { collection, doc, getDocs, query, setDoc, where } from "firebase/firestore";
+import { collection, deleteDoc, doc, getDocs, query, setDoc, updateDoc, where } from "firebase/firestore";
 import { db } from "../../../../firebase";
 import { markBlocksChanged } from "../../../../services/blocks";
 import type { Athlete, DailyBlock, Mesocycle, MonthlyRoutine, RoutineTemplate } from "../../../../types/models";
@@ -185,13 +185,39 @@ export function useRoutineInjection({
     setGlobalImportRoutine(null); setGlobalTargetMesoId("");
   };
 
+  // ── Rutinas mensuales del atleta (MonthlyRoutineManager) ───────────────────
+  // Guardar y editar dejan pasar el error: MonthlyRoutineManager lo muestra en su formulario
+  const saveRoutine = async (routineData: Omit<MonthlyRoutine, "id" | "createdAt">) => {
+    const newRef = doc(collection(db, "monthlyRoutines"));
+    const newRoutine = { ...routineData, id: newRef.id, createdAt: new Date().toISOString() } as MonthlyRoutine;
+    await setDoc(newRef, newRoutine);
+    setMonthlyRoutines((prev) => [...prev, newRoutine]);
+    return newRoutine;
+  };
+
+  const updateRoutine = async (routineId: string, data: Partial<MonthlyRoutine>) => {
+    await updateDoc(doc(db, "monthlyRoutines", routineId), data);
+    setMonthlyRoutines((prev) => prev.map((r) => r.id === routineId ? { ...r, ...data } : r));
+  };
+
+  const deleteRoutine = async (routineId: string) => {
+    try {
+      await deleteDoc(doc(db, "monthlyRoutines", routineId));
+      setMonthlyRoutines((prev) => prev.filter((r) => r.id !== routineId));
+      showToast('success', 'Rutina eliminada.');
+    } catch (e) {
+      console.error(e);
+      showToast('error', 'Error al eliminar la rutina.');
+    }
+  };
+
   // Handlers de los selects de los modales (cambiar la elección resetea el mapeo / el error)
   const selectTemplate = (id: string) => { setSelectedTemplate(id); setDayMapping({}); };
   const selectTargetMeso = (id: string) => { setGlobalTargetMesoId(id); setDayMapping({}); setInjectError(null); };
   const changeDayMapping = (mapping: DayMapping) => { setDayMapping(mapping); setInjectError(null); };
 
   return {
-    templates, monthlyRoutines, setMonthlyRoutines,
+    templates, monthlyRoutines, saveRoutine, updateRoutine, deleteRoutine,
     isImportModalOpen, setIsImportModalOpen, importMeso, selectedTemplate, openPasteTemplate, handleImportSubmit,
     globalImportRoutine, globalTargetMesoId, openInjectRoutine, closeInjectRoutine, handleGlobalImportSubmit,
     dayMapping, injectError, selectTemplate, selectTargetMeso, changeDayMapping,

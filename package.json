@@ -15,7 +15,7 @@
     "deploy:indexes": "firebase deploy --only firestore:indexes",
     "test:e2e": "playwright test",
     "test:streak": "node --experimental-strip-types --import ./tests/ts-resolve.mjs --test tests/streak.test.mjs",
-    "test:unit": "node --experimental-strip-types --import ./tests/ts-resolve.mjs --test tests/streak.test.mjs tests/exerciseSets.test.mjs tests/routineProgress.test.mjs tests/sessionStats.test.mjs tests/athleteAge.test.mjs tests/athleteForm.test.mjs tests/athleteTests.test.mjs tests/exerciseHistory.test.mjs tests/performance.test.mjs tests/exerciseNames.test.mjs tests/attention.test.mjs tests/athleteActivity.test.mjs"
+    "test:unit": "node --experimental-strip-types --import ./tests/ts-resolve.mjs --test tests/streak.test.mjs tests/exerciseSets.test.mjs tests/routineProgress.test.mjs tests/sessionStats.test.mjs tests/athleteAge.test.mjs tests/athleteForm.test.mjs tests/athleteTests.test.mjs tests/exerciseHistory.test.mjs tests/performance.test.mjs tests/exerciseNames.test.mjs tests/attention.test.mjs tests/athleteActivity.test.mjs tests/rovingFocus.test.mjs"
   },
   "dependencies": {
     "firebase": "^12.15.0",

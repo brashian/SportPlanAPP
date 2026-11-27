@@ -1,4 +1,5 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { rovingIndex } from "../../../../utils/rovingFocus";
 import { Activity, ArrowDown, ArrowUp, Flame, Minus } from "lucide-react";
 import { FATIGUE_LABELS, type Athlete, type SessionFeedback } from "../../../../types/models";
 import { useAthletePerformance } from "../../../../hooks/useAthletePerformance";
@@ -52,6 +53,15 @@ export default function PerformanceTab({ athlete, feedbackByDate, isLoadingMacro
   const { blocks, logsByDate, isLoading, loadError } = useAthletePerformance(athlete, weeks === null);
   const { tests } = useAthleteTests(athlete.id, athlete.coachId);
   const [openHistory, setOpenHistory] = useState<ExerciseHistory | null>(null);
+  // Selector de período con teclado (patrón ARIA de radio buttons): las flechas eligen
+  const periodRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const handlePeriodKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    const next = rovingIndex(e.key, PERIODS.findIndex((p) => p.weeks === weeks), PERIODS.length);
+    if (next === null) return;
+    e.preventDefault();
+    setWeeks(PERIODS[next].weeks);
+    periodRefs.current[next]?.focus();
+  };
   const today = toLocalIso(new Date());
 
   const completedDates = useMemo(
@@ -109,12 +119,14 @@ export default function PerformanceTab({ athlete, feedbackByDate, isLoadingMacro
         <p className="text-sm font-medium text-[var(--mist-500)]">Lo que el atleta viene haciendo en sus rutinas y lo que cuenta en su feedback. Solo cuentan las sesiones hasta hoy.
           {weeks !== null && " Récords y mejor racha son de los últimos 6 meses; elegí «Todo» para ver el historial completo."}
         </p>
-        <div role="radiogroup" aria-label="Período" className="flex gap-1 p-1 bg-[var(--ink-900)] border border-[var(--line-800)] rounded-xl shrink-0">
-          {PERIODS.map((p) => (
+        <div role="radiogroup" aria-label="Período" onKeyDown={handlePeriodKey} className="flex gap-1 p-1 bg-[var(--ink-900)] border border-[var(--line-800)] rounded-xl shrink-0">
+          {PERIODS.map((p, i) => (
             <button
               key={p.label}
+              ref={(el) => { periodRefs.current[i] = el; }}
               role="radio"
               aria-checked={weeks === p.weeks}
+              tabIndex={weeks === p.weeks ? 0 : -1}
               onClick={() => setWeeks(p.weeks)}
               className={`flex-1 sm:flex-none px-3 py-2 rounded-lg text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--signal-500)] ${
                 weeks === p.weeks ? "bg-[var(--signal-500)] text-[var(--ink-950)]" : "text-[var(--mist-300)] hover:bg-[var(--ink-800)]"

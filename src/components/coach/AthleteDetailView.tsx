@@ -1,14 +1,14 @@
 import React, { useEffect, useState, useCallback, useMemo, Suspense } from "react";
-import { useParams, Link, useNavigate, useSearchParams } from "react-router-dom";
-import { collection, query, where, getDocs, doc, setDoc, updateDoc, deleteDoc } from "firebase/firestore";
+import { useParams, useNavigate, useSearchParams } from "react-router-dom";
+import { collection, query, where, getDocs } from "firebase/firestore";
 import { db } from "../../firebase";
-import type { Athlete, AthleteInput, Mesocycle, MesocyclePhase, Macrocycle, MonthlyRoutine } from "../../types/models";
-import MonthlyRoutineManager from "./MonthlyRoutineManager";
-import { ChevronLeft, Plus, Calendar, SearchX, UserRound, ClipboardList, TrendingUp } from "lucide-react";
+import type { Athlete, AthleteInput, Mesocycle, MesocyclePhase, Macrocycle } from "../../types/models";
+import { Calendar, UserRound, ClipboardList, TrendingUp } from "lucide-react";
 import Toast, { type ToastState } from "../shared/Toast";
 import ConfirmDeleteModal from "../shared/ConfirmDeleteModal";
 import AthleteHeader from "./athlete-detail/AthleteHeader";
-import MacrocycleCard from "./athlete-detail/MacrocycleCard";
+import PlanningTab from "./athlete-detail/PlanningTab";
+import AthleteNotFound from "./athlete-detail/AthleteNotFound";
 import MacrocycleFormModal from "./athlete-detail/MacrocycleFormModal";
 import MesocycleFormModal from "./athlete-detail/MesocycleFormModal";
 import EditAthleteModal from "./athlete-detail/EditAthleteModal";
@@ -208,26 +208,8 @@ export default function AthleteDetailView({
   // ── Lista de atletas todavía en camino ──────────────────────────────────────
   if (isLoadingAthletes) return <AthleteDetailSkeleton />;
 
-  // ── Estado "atleta no encontrado" ───────────────────────────────────────────
-  // La lista ya terminó de cargar: si el id no está, el atleta no existe (o
-  // fue borrado) — no está "cargando".
-  if (!athlete) {
-    return (
-      <div className="p-12 max-w-lg mx-auto text-center flex flex-col items-center">
-        <div className="w-16 h-16 rounded-2xl bg-[var(--ink-800)] flex items-center justify-center mb-5">
-          <SearchX size={28} className="text-[var(--mist-500)]" />
-        </div>
-        <h1 className="font-display font-bold text-2xl text-[var(--mist-100)] uppercase tracking-wide">Atleta no encontrado</h1>
-        <p className="text-[var(--mist-500)] mt-2 font-medium">Puede que el perfil haya sido eliminado o el enlace ya no sea válido.</p>
-        <Link
-          to="/athletes"
-          className="mt-6 inline-flex items-center gap-2 bg-[var(--signal-500)] hover:bg-[var(--signal-600)] text-[var(--ink-950)] px-6 py-3 rounded-xl font-display font-bold uppercase tracking-wide transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--signal-500)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--ink-950)]"
-        >
-          <ChevronLeft size={18} /> Volver a Mis Atletas
-        </Link>
-      </div>
-    );
-  }
+  // La lista ya terminó de cargar: si el id no está, el atleta no existe (no está "cargando")
+  if (!athlete) return <AthleteNotFound />;
 
   const fullName = athlete.firstName ? `${athlete.firstName} ${athlete.lastName}` : athlete.name;
   const allMesosForDropdown = athlete.macrocycles?.flatMap(m => sortMesosByStart(m.mesocycles).map(meso => ({ ...meso, macroName: m.name }))) || [];
@@ -264,92 +246,19 @@ export default function AthleteDetailView({
           </Suspense>
         </div>
       ) : (
-      <div role="tabpanel" id="athlete-panel-planificacion" aria-labelledby="athlete-tab-planificacion" className="space-y-8">
-      <div>
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
-          <div>
-            <h2 className="text-xl sm:text-2xl font-display font-bold text-[var(--mist-100)] uppercase tracking-wide flex items-center gap-2">
-              <Calendar className="text-[var(--signal-500)]" size={24} /> Planificación de Temporada
-            </h2>
-            <p className="text-sm font-medium text-[var(--mist-500)] mt-1">Estructurá los macrociclos y bloques diarios del atleta.</p>
-          </div>
-          <button onClick={() => forms.openMacroModal()} className="w-full sm:w-auto bg-[var(--signal-500)] hover:bg-[var(--signal-600)] text-[var(--ink-950)] px-6 py-3.5 rounded-2xl text-sm font-display font-bold uppercase tracking-wide transition-all active:scale-95 flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--signal-500)]">
-            <Plus size={18} /> Nuevo Macrociclo
-          </button>
-        </div>
-
-        {isLoadingMacros ? (
-          <div className="space-y-4" aria-live="polite" aria-busy="true">
-            {[0, 1].map(i => (
-              <div key={i} className="border border-[var(--line-800)] bg-[var(--ink-900)] rounded-3xl p-6 animate-pulse motion-reduce:animate-none">
-                <div className="h-5 w-48 bg-[var(--ink-800)] rounded mb-3" />
-                <div className="h-3 w-64 bg-[var(--ink-800)] rounded" />
-              </div>
-            ))}
-          </div>
-        ) : !athlete.macrocycles || athlete.macrocycles.length === 0 ? (
-          <div className="p-12 text-center border-2 border-dashed border-[var(--line-800)] rounded-3xl bg-[var(--ink-900)]/50 flex flex-col items-center">
-            <Calendar size={48} className="text-[var(--mist-500)] mb-4" />
-            <p className="text-lg font-bold text-[var(--mist-100)]">Aún no hay planificación creada.</p>
-            <p className="text-sm text-[var(--mist-500)] mt-1 max-w-sm">Organizá el año de tu atleta agregando el primer macrociclo.</p>
-          </div>
-        ) : (
-          <div className="space-y-6">
-            {athlete.macrocycles.map((macro) => (
-              <MacrocycleCard
-                key={macro.id}
-                macro={macro}
-                blocksByMesocycle={calendar.blocksByMesocycle}
-                feedbackByDate={feedbackByDate}
-                athleteName={fullName || "Atleta"}
-                onPdfError={(message) => showToast('error', message)}
-                activeViewMesoId={calendar.activeViewMesoId}
-                isLoadingBlocks={calendar.isLoadingBlocks}
-                onEdit={() => forms.openMacroModal(macro)}
-                onDelete={() => setMacroToDelete(macro.id)}
-                onAddMeso={() => forms.openMesoModal(macro.id)}
-                onEditMeso={(meso) => forms.openMesoModal(macro.id, meso)}
-                onDeleteMeso={(meso) => setMesoToDelete({ macroId: macro.id, mesoId: meso.id })}
-                onPasteTemplate={injection.openPasteTemplate}
-                onToggleCalendar={(meso) => calendar.handleViewBlocks(meso.id)}
-                onOpenDay={(meso, date, dayName, existingBlock) => { calendar.handleOpenBlockModal(meso.id, date, dayName, existingBlock); markSeen(date); }}
-              />
-            ))}
-          </div>
-        )}
-      </div>
-
-      <MonthlyRoutineManager
-        athleteId={athlete.id}
-        coachId={athlete.coachId}
-        athleteName={fullName || "Atleta"}
-        onPdfError={(message) => showToast('error', message)}
-        templates={injection.templates}
-        monthlyRoutines={injection.monthlyRoutines}
-        onInjectRequest={injection.openInjectRoutine}
-        onSaveAthleteRoutine={async (routineData) => {
-          const newRef = doc(collection(db, "monthlyRoutines"));
-          const newRoutine = { ...routineData, id: newRef.id, createdAt: new Date().toISOString() };
-          await setDoc(newRef, newRoutine);
-          injection.setMonthlyRoutines(prev => [...prev, newRoutine as MonthlyRoutine]);
-          return newRoutine as MonthlyRoutine;
-        }}
-        onUpdateAthleteRoutine={async (routineId, data) => {
-          await updateDoc(doc(db, "monthlyRoutines", routineId), data);
-          injection.setMonthlyRoutines(prev => prev.map(r => r.id === routineId ? { ...r, ...data } : r));
-        }}
-        onDeleteAthleteRoutine={async (routineId) => {
-          try {
-            await deleteDoc(doc(db, "monthlyRoutines", routineId));
-            injection.setMonthlyRoutines(prev => prev.filter(r => r.id !== routineId));
-            showToast('success', 'Rutina eliminada.');
-          } catch (e) {
-            console.error(e);
-            showToast('error', 'Error al eliminar la rutina.');
-          }
-        }}
-      />
-      </div>
+        <PlanningTab
+          athlete={athlete}
+          athleteName={fullName || "Atleta"}
+          isLoadingMacros={isLoadingMacros}
+          feedbackByDate={feedbackByDate}
+          forms={forms}
+          calendar={calendar}
+          injection={injection}
+          onMarkSeen={markSeen}
+          onError={(message) => showToast('error', message)}
+          onDeleteMacro={setMacroToDelete}
+          onDeleteMeso={(macroId, mesoId) => setMesoToDelete({ macroId, mesoId })}
+        />
       )}
 
       {/* MODALES */}
@@ -438,7 +347,7 @@ export default function AthleteDetailView({
         <ConfirmDeleteModal
           labelledBy="delete-athlete-title"
           title="¿Eliminar Atleta?"
-          message="Se borrará toda su planificación, rutinas y semanas de forma definitiva."
+          message="Se borrará toda su planificación, rutinas, testeos, progreso y feedback de forma definitiva."
           isSubmitting={isSubmitting}
           onConfirm={confirmDeleteAthlete}
           onClose={() => setAthleteToDelete(false)}
