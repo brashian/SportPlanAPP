@@ -1,6 +1,7 @@
 import { useEffect, useState, type Dispatch, type FormEvent, type SetStateAction } from "react";
 import { collection, doc, getDocs, query, setDoc, where } from "firebase/firestore";
 import { db } from "../../../../firebase";
+import { markBlocksChanged } from "../../../../services/blocks";
 import type { Athlete, DailyBlock, Mesocycle, MonthlyRoutine, RoutineTemplate } from "../../../../types/models";
 import type { ToastState } from "../../../shared/Toast";
 import type { DayMapping } from "../types";
@@ -124,6 +125,7 @@ export function useRoutineInjection({
       // coachId/athleteId: dueño del documento para las reglas de Firestore
       const owner = athlete ? { coachId: athlete.coachId, athleteId: athlete.id } : {};
       await setDoc(docRef, { ...owner, blocks: blocksToInject }, { merge: true });
+      markBlocksChanged();
 
       setBlocksByMesocycle(prev => {
         const currentList = prev[targetMeso.id] || [];

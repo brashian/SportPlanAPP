@@ -108,6 +108,8 @@ service cloud.firestore {
         || (resource.data.coachId == me()
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seenByCoach']))
       );
+      // El coach dueño lo borra al eliminar al atleta
+      allow delete: if isAuth() && resource.data.coachId == me();
     }
 
     // Progreso de cada sesión (racha): lo escribe el atleta, el coach solo lo lee
@@ -117,7 +119,8 @@ service cloud.firestore {
         && logId == request.resource.data.athleteId + '_' + request.resource.data.date
         && isAthleteSelf(request.resource.data.athleteId)
         && request.resource.data.coachId == athleteData(request.resource.data.athleteId).coachId;
-      allow delete: if false;
+      // El coach dueño lo borra al eliminar al atleta
+      allow delete: if isAuth() && resource.data.coachId == me();
     }
 
     // Resumen de la racha que publica la app del atleta para su coach.
@@ -127,7 +130,8 @@ service cloud.firestore {
       allow create, update: if isAuth() && isAthleteSelf(athleteId)
         && request.resource.data.athleteId == athleteId
         && request.resource.data.coachId == athleteData(athleteId).coachId;
-      allow delete: if false;
+      // El coach dueño lo borra al eliminar al atleta
+      allow delete: if isAuth() && resource != null && resource.data.coachId == me();
     }
 
     // Testeos físicos (fuerza xRM y saltos): los carga el coach dueño; el atleta solo los lee

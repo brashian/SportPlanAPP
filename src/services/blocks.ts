@@ -11,3 +11,9 @@ export async function fetchBlocksFor(mesos: Pick<Mesocycle, "id">[]) {
   }));
   return result;
 }
+
+// Versión de los bloques: sube cada vez que el coach guarda sesiones, así las
+// cachés que dependen de ellos (ej. Rendimiento) saben que quedaron viejas.
+let blocksVersion = 0;
+export const getBlocksVersion = () => blocksVersion;
+export function markBlocksChanged() { blocksVersion += 1; }

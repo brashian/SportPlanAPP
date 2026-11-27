@@ -48,9 +48,9 @@ function Change({ now, before, label }: { now: number | null; before: number | n
 
 // Pestaña "Rendimiento": cumplimiento, esfuerzo y cómo viene cada ejercicio
 export default function PerformanceTab({ athlete, feedbackByDate, isLoadingMacros }: Props) {
-  const { blocks, logsByDate, isLoading, loadError } = useAthletePerformance(athlete);
-  const { tests } = useAthleteTests(athlete.id, athlete.coachId);
   const [weeks, setWeeks] = useState<number | null>(4);
+  const { blocks, logsByDate, isLoading, loadError } = useAthletePerformance(athlete, weeks === null);
+  const { tests } = useAthleteTests(athlete.id, athlete.coachId);
   const [openHistory, setOpenHistory] = useState<ExerciseHistory | null>(null);
   const today = toLocalIso(new Date());
 
@@ -106,7 +106,9 @@ export default function PerformanceTab({ athlete, feedbackByDate, isLoadingMacro
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <p className="text-sm font-medium text-[var(--mist-500)]">Lo que el atleta viene haciendo en sus rutinas y lo que cuenta en su feedback. Solo cuentan las sesiones hasta hoy.</p>
+        <p className="text-sm font-medium text-[var(--mist-500)]">Lo que el atleta viene haciendo en sus rutinas y lo que cuenta en su feedback. Solo cuentan las sesiones hasta hoy.
+          {weeks !== null && " Récords y mejor racha son de los últimos 6 meses; elegí «Todo» para ver el historial completo."}
+        </p>
         <div role="radiogroup" aria-label="Período" className="flex gap-1 p-1 bg-[var(--ink-900)] border border-[var(--line-800)] rounded-xl shrink-0">
           {PERIODS.map((p) => (
             <button

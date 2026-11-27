@@ -12,6 +12,18 @@
       "runtimeExecutable": "npx",
       "runtimeArgs": ["vite", "preview", "--outDir", "C:/Users/Frosty/AppData/Local/Temp/sp-pwa-check", "--port", "4173", "--strictPort"],
       "port": 4173
+    },
+    {
+      "name": "e2e-emulators",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": ["firebase", "emulators:start", "--only", "firestore,auth", "--project", "demo-sportplan"],
+      "port": 8085
+    },
+    {
+      "name": "e2e-app",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": ["vite", "--mode", "e2e", "--port", "5174", "--strictPort"],
+      "port": 5174
     }
   ]
 }

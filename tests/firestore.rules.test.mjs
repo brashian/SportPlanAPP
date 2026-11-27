@@ -227,6 +227,27 @@ describe("progreso y racha", () => {
   test("racha que todavía no existe: el coach la consulta sin error", async () => {
     await assertSucceeds(getDoc(doc(coachA(), "athleteStats", "sinDatos")));
   });
+  test("al eliminar al atleta, el coach dueño borra su progreso, racha y feedback", async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), "sessionLogs", "a1_2026-03-03"), sessionLog());
+      await setDoc(doc(ctx.firestore(), "athleteStats", "a1"), stats());
+    });
+    // Otro coach y el atleta no pueden
+    for (const db of [coachB(), athlete(), stranger()]) {
+      await assertFails(deleteDoc(doc(db, "sessionLogs", "a1_2026-03-03")));
+      await assertFails(deleteDoc(doc(db, "athleteStats", "a1")));
+      await assertFails(deleteDoc(doc(db, "sessionFeedback", "a1_2026-03-02")));
+    }
+    await assertSucceeds(getDocs(query(collection(coachA(), "sessionLogs"), where("athleteId", "==", "a1"), where("coachId", "==", COACH_A))));
+    // Rendimiento: últimos 6 meses
+    await assertSucceeds(getDocs(query(collection(coachA(), "sessionLogs"), where("athleteId", "==", "a1"), where("coachId", "==", COACH_A), where("date", ">=", "2026-01-01"))));
+    const owner = coachA();
+    const batch = writeBatch(owner);
+    batch.delete(doc(owner, "sessionLogs", "a1_2026-03-03"));
+    batch.delete(doc(owner, "athleteStats", "a1"));
+    batch.delete(doc(owner, "sessionFeedback", "a1_2026-03-02"));
+    await assertSucceeds(batch.commit());
+  });
 });
 
 const athleteTest = (overrides = {}) => ({

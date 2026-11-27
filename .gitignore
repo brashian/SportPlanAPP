@@ -70,3 +70,7 @@ node_modules/
 
 # Build output (Vite)
 dist/
+
+# Playwright
+test-results/
+playwright-report/

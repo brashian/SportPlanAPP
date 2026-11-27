@@ -1,6 +1,7 @@
 import { useState, type Dispatch, type FormEvent, type SetStateAction } from "react";
 import { doc, getDoc, setDoc } from "firebase/firestore";
 import { db } from "../../../../firebase";
+import { markBlocksChanged } from "../../../../services/blocks";
 import type { DailyBlock } from "../../../../types/models";
 import type { ToastState } from "../../../shared/Toast";
 import type { BlockContext, BlockFormData } from "../types";
@@ -69,6 +70,7 @@ export function useBlockCalendar({ isSubmitting, setIsSubmitting, showToast, own
 
       const docRef = doc(db, "mesocycleBlocks", mesocycleId);
       await setDoc(docRef, { ...owner, blocks: { [blockData.date]: finalBlock } }, { merge: true });
+      markBlocksChanged();
 
       setBlocksByMesocycle((prev) => {
         const currentMesoBlocks = prev[mesocycleId] || [];

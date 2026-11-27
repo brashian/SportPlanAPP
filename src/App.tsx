@@ -10,6 +10,7 @@ import GlobalLoader from './components/ui/GlobalLoader';
 import ErrorBoundary from './components/shared/ErrorBoundary';
 import { lazyWithRetry } from './utils/lazyWithRetry';
 import { fetchBlocksFor } from './services/blocks';
+import { deleteAthleteActivity } from './services/athleteActivity';
 
 const PlanningView = lazyWithRetry(() => import("./components/coach/PlanningView"));
 const CoachLayout = lazyWithRetry(() => import("./components/coach/CoachLayout"));
@@ -196,10 +197,12 @@ function CoachApp({ currentUser }: { currentUser: AuthUser }) {
     }
   }
 
-  // Borra el atleta junto con toda su planificación en una sola operación
-  // atómica: o se borra todo, o no se borra nada (sin documentos huérfanos).
+  // Borra el atleta sin dejar documentos huérfanos. Primero lo que generó al
+  // entrenar (en tandas); después, en una sola operación atómica, el atleta con
+  // su planificación y testeos. Si algo falla, el atleta sigue y se reintenta.
   async function handleDeleteAthlete(athleteId: string) {
     try {
+      await deleteAthleteActivity(athleteId, coachId);
       const [macroSnap, routinesSnap, testsSnap] = await Promise.all([
         getDocs(query(collection(db, "macrocycles"), where("athleteId", "==", athleteId))),
         // El filtro por coachId lo exigen las reglas de Firestore para poder listar
