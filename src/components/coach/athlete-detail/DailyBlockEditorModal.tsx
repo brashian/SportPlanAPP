@@ -4,6 +4,7 @@ import "react-quill/dist/quill.snow.css";
 import { Calendar, Dumbbell, Loader2, Plus, X } from "lucide-react";
 import type { SessionFeedback, VolumeLevel } from "../../../types/models";
 import ModalShell from "../../shared/ModalShell";
+import ExerciseNameInput from "../../shared/exercise/ExerciseNameInput";
 import FeedbackPanel from "./FeedbackPanel";
 import type { BlockContext, BlockExerciseForm, BlockFormData } from "./types";
 import ExerciseSetsEditor from "../../shared/exercise/ExerciseSetsEditor";
@@ -37,10 +38,12 @@ interface DailyBlockEditorModalProps {
   onClose: () => void;
   // Lo que el atleta contó sobre esta sesión (solo lectura)
   feedback?: SessionFeedback;
+  // Nombres de ejercicios para sugerir (los que ya usó el coach + lista base)
+  nameSuggestions: readonly string[];
 }
 
 // Editor de la sesión de un día: enfoque, volumen, ejercicios y notas
-export default function DailyBlockEditorModal({ context, formData, setFormData, isSubmitting, onSubmit, onClose, feedback }: DailyBlockEditorModalProps) {
+export default function DailyBlockEditorModal({ context, formData, setFormData, isSubmitting, onSubmit, onClose, feedback, nameSuggestions }: DailyBlockEditorModalProps) {
   return (
     <ModalShell
       onClose={onClose}
@@ -114,7 +117,15 @@ export default function DailyBlockEditorModal({ context, formData, setFormData, 
                         return (
                           <div key={ex.id}>
                           <div className={`flex gap-2 mb-2 p-2 rounded-xl border items-center transition-all focus-within:ring-2 focus-within:ring-[var(--signal-500)]/30 border-[var(--line-800)] ${groupColor}`}>
-                            <input type="text" aria-label="Nombre del ejercicio" value={ex.name} onChange={(e) => setFormData(prev => ({ ...prev, exercises: prev.exercises.map(x => x.id === ex.id ? { ...x, name: e.target.value } : x) }))} className="w-[30%] bg-[var(--ink-900)] border border-[var(--line-800)] rounded-lg p-2.5 text-sm font-bold text-[var(--mist-100)] focus:border-[var(--signal-500)] outline-none" placeholder="Sentadilla" />
+                            <ExerciseNameInput
+                              ariaLabel="Nombre del ejercicio"
+                              value={ex.name}
+                              onChange={(name) => setFormData(prev => ({ ...prev, exercises: prev.exercises.map(x => x.id === ex.id ? { ...x, name } : x) }))}
+                              suggestions={nameSuggestions}
+                              wrapperClassName="w-[30%]"
+                              inputClassName="bg-[var(--ink-900)] border border-[var(--line-800)] rounded-lg p-2.5 text-sm font-bold text-[var(--mist-100)] focus:border-[var(--signal-500)] outline-none"
+                              placeholder="Sentadilla"
+                            />
                             <input type="text" inputMode="numeric" aria-label="Cantidad de series" title="Escribí un número para cargar serie por serie" value={ex.sets || ""} onChange={(e) => replace({ ...applySetCount(ex, e.target.value), sets: e.target.value } as BlockExerciseForm)} className="w-[10%] text-center bg-[var(--ink-900)] border border-[var(--line-800)] rounded-lg p-2.5 text-sm font-bold text-[var(--mist-100)] focus:border-[var(--signal-500)] outline-none" placeholder="4" />
                             <input type="text" aria-label="Repeticiones" readOnly={hasDetail} title={hasDetail ? "Resumen: se edita en cada serie" : undefined} value={ex.reps} onChange={(e) => setFormData(prev => ({ ...prev, exercises: prev.exercises.map(x => x.id === ex.id ? { ...x, reps: e.target.value } : x) }))} className={`w-[10%] text-center bg-[var(--ink-900)] border border-[var(--line-800)] rounded-lg p-2.5 text-sm font-bold text-[var(--mist-100)] focus:border-[var(--signal-500)] outline-none ${hasDetail ? "opacity-60 cursor-default" : ""}`} placeholder="10" />
                             <input type="text" aria-label="Carga o intensidad" readOnly={hasDetail} title={hasDetail ? "Resumen: se edita en cada serie" : undefined} value={ex.weight} onChange={(e) => setFormData(prev => ({ ...prev, exercises: prev.exercises.map(x => x.id === ex.id ? { ...x, weight: e.target.value } : x) }))} className={`w-[15%] bg-[var(--ink-900)] border border-[var(--line-800)] rounded-lg p-2.5 text-sm font-bold text-[var(--signal-500)] focus:border-[var(--signal-500)] outline-none ${hasDetail ? "opacity-60 cursor-default" : ""}`} placeholder="RIR 2" />

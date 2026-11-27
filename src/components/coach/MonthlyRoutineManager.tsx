@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import type { MonthlyRoutine, RoutineTemplate, TemplateDay } from '../../types/models';
 import { FileText, Import, Plus, X, Dumbbell, Trash2, CheckCircle2, History, Edit3, Save, AlertTriangle, AlertCircle, Loader2 } from 'lucide-react';
 import ModalShell from '../shared/ModalShell';
@@ -6,6 +6,8 @@ import PdfButton from '../shared/pdf/PdfButton';
 import { templateDaysToPdfSection } from '../shared/pdf/pdfMappers';
 import ExerciseSetsEditor from '../shared/exercise/ExerciseSetsEditor';
 import { applySetCount } from '../shared/exercise/exerciseSets';
+import ExerciseNameInput from '../shared/exercise/ExerciseNameInput';
+import { collectExerciseNames } from '../shared/exercise/exerciseNames';
 
 interface Props {
   athleteId: string;
@@ -25,6 +27,11 @@ export default function MonthlyRoutineManager({
   athleteId, coachId, templates, monthlyRoutines, onInjectRequest, onSaveAthleteRoutine, onUpdateAthleteRoutine, onDeleteAthleteRoutine,
   athleteName, onPdfError,
 }: Props) {
+  // Nombres ya usados en plantillas y rutinas (más la lista base) para sugerir al cargar ejercicios
+  const exerciseNameSuggestions = useMemo(() => collectExerciseNames([
+    ...templates.flatMap((t) => t.days.map((d) => d.exercises)),
+    ...monthlyRoutines.flatMap((r) => r.days.map((d) => d.exercises)),
+  ]), [templates, monthlyRoutines]);
   const [selectedTemplate, setSelectedTemplate] = useState<string>("");
   const [isCreating, setIsCreating] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -419,7 +426,15 @@ export default function MonthlyRoutineManager({
                                     {activeDay.exercises.map(ex => (
                                       <div key={ex.id}>
                                       <div className={`flex gap-2 p-2 rounded-xl border items-center transition-all ${getBlockColor(ex.groupId)}`}>
-                                        <input type="text" aria-label="Nombre del ejercicio" placeholder="Press Banco" value={ex.name} onChange={e => updateActiveDay({ exercises: activeDay.exercises.map(x => x.id === ex.id ? { ...x, name: e.target.value } : x) })} className="w-[30%] bg-[var(--ink-900)] border border-[var(--line-800)] rounded-lg p-2.5 text-sm font-bold text-[var(--mist-100)] outline-none focus:border-[var(--signal-500)]" />
+                                        <ExerciseNameInput
+                                          ariaLabel="Nombre del ejercicio"
+                                          placeholder="Press Banco"
+                                          value={ex.name}
+                                          onChange={name => updateActiveDay({ exercises: activeDay.exercises.map(x => x.id === ex.id ? { ...x, name } : x) })}
+                                          suggestions={exerciseNameSuggestions}
+                                          wrapperClassName="w-[30%]"
+                                          inputClassName="bg-[var(--ink-900)] border border-[var(--line-800)] rounded-lg p-2.5 text-sm font-bold text-[var(--mist-100)] outline-none focus:border-[var(--signal-500)]"
+                                        />
                                         <input type="text" aria-label="Series" placeholder="4" value={ex.sets || ""} onChange={e => updateActiveDay({ exercises: activeDay.exercises.map(x => x.id === ex.id ? { ...applySetCount(x, e.target.value), sets: e.target.value } : x) })} className="w-[10%] text-center bg-[var(--ink-900)] border border-[var(--line-800)] rounded-lg p-2.5 text-sm font-bold text-[var(--mist-100)] outline-none focus:border-[var(--signal-500)]" />
                                         <input type="text" aria-label="Repeticiones" placeholder="10" readOnly={!!ex.setsDetail?.length} title={ex.setsDetail?.length ? "Resumen: se edita en cada serie" : undefined} style={ex.setsDetail?.length ? { opacity: 0.6 } : undefined} value={ex.reps} onChange={e => updateActiveDay({ exercises: activeDay.exercises.map(x => x.id === ex.id ? { ...x, reps: e.target.value } : x) })} className="w-[10%] text-center bg-[var(--ink-900)] border border-[var(--line-800)] rounded-lg p-2.5 text-sm font-bold text-[var(--mist-100)] outline-none focus:border-[var(--signal-500)]" />
                                         <input type="text" aria-label="Carga" placeholder="RIR 2" readOnly={!!ex.setsDetail?.length} title={ex.setsDetail?.length ? "Resumen: se edita en cada serie" : undefined} style={ex.setsDetail?.length ? { opacity: 0.6 } : undefined} value={ex.weight} onChange={e => updateActiveDay({ exercises: activeDay.exercises.map(x => x.id === ex.id ? { ...x, weight: e.target.value } : x) })} className="w-[15%] bg-[var(--ink-900)] border border-[var(--line-800)] rounded-lg p-2.5 text-sm font-bold text-[var(--signal-500)] outline-none focus:border-[var(--signal-500)]" />

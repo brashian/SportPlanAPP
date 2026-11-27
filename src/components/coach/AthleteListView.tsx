@@ -7,6 +7,8 @@ import type { Athlete, AthleteInput, AthleteStats } from "../../types/models";
 import { athleteFullName } from "../../types/models";
 import ModalShell from "../shared/ModalShell";
 import { Skeleton } from "../ui/Skeleton";
+import AttentionPanel from "./AttentionPanel";
+import { useAttentionBoard } from "../../hooks/useAttentionBoard";
 
 interface Props {
   athletes: Athlete[];
@@ -39,33 +41,8 @@ export default function AthleteListView({ athletes, isLoading, areMacrosLoading,
     firstName: "", lastName: "", sport: "", email: "", phone: "",
   });
 
-  // Feedback sin ver por atleta: una sola consulta para toda la lista
-  const [unseenByAthlete, setUnseenByAthlete] = useState<Record<string, number>>({});
-  useEffect(() => {
-    let cancelled = false;
-    async function loadUnseen() {
-      const coachId = auth.currentUser?.uid;
-      if (!coachId) return;
-      try {
-        const snap = await getDocs(query(
-          collection(db, "sessionFeedback"),
-          where("coachId", "==", coachId),
-          where("seenByCoach", "==", false),
-        ));
-        const counts: Record<string, number> = {};
-        snap.forEach((d) => {
-          const athleteId = d.data().athleteId as string;
-          counts[athleteId] = (counts[athleteId] || 0) + 1;
-        });
-        if (!cancelled) setUnseenByAthlete(counts);
-      } catch (error) {
-        // No es crítico: la lista se muestra igual, sin los badges
-        if (!cancelled) console.error("Error al traer el feedback sin ver:", error);
-      }
-    }
-    loadUnseen();
-    return () => { cancelled = true; };
-  }, []);
+  // Feedback sin ver (contador de cada tarjeta) y panel "Requiere atención"
+  const { items: attentionItems, unseenByAthlete } = useAttentionBoard(athletes, areMacrosLoading);
 
   // Racha de cada atleta (la publica su app): una sola consulta para toda la lista
   const [streakByAthlete, setStreakByAthlete] = useState<Record<string, number>>({});
@@ -124,6 +101,8 @@ export default function AthleteListView({ athletes, isLoading, areMacrosLoading,
   };
 
   const goToAthlete = (id: string) => navigate(`/athletes/${id}`);
+  const openAthleteTab = (id: string, tab: "planificacion" | "rendimiento") =>
+    navigate(tab === "planificacion" ? `/athletes/${id}` : `/athletes/${id}?tab=${tab}`);
 
   return (
     <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto space-y-8 animate-in fade-in duration-500 bg-[var(--ink-950)]">
@@ -145,6 +124,8 @@ export default function AthleteListView({ athletes, isLoading, areMacrosLoading,
           <Plus size={20} strokeWidth={2.5} /> Nuevo Atleta
         </button>
       </div>
+
+      {!isLoading && <AttentionPanel items={attentionItems} onOpen={openAthleteTab} />}
 
       <div className="bg-[var(--ink-900)] p-2 rounded-2xl border border-[var(--line-800)] flex items-center gap-3 focus-within:ring-2 focus-within:ring-[var(--signal-500)]/40 transition-all">
         <Search className="text-[var(--mist-500)] ml-3 shrink-0" size={20} />

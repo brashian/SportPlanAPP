@@ -27,10 +27,12 @@ function createSet(from: Partial<ExerciseSet> = {}): ExerciseSet {
   };
 }
 
-const numeric = (v: string) => {
+// Carga en kg si es un número ("70", "70 kg", "72,5"); null si es RIR, %, etc.
+export const parseKg = (v: string): number | null => {
   const m = v.trim().replace(",", ".").match(/^(\d+(?:\.\d+)?)\s*(kg)?$/i);
   return m ? Number(m[1]) : null;
 };
+const numeric = parseKg;
 
 // Resume los valores de las series EN SU ORDEN, para que reps y carga se lean por
 // posición (10/8/6 · 60/70/80 = 10×60, 8×70, 6×80). Si son todos iguales, uno solo.

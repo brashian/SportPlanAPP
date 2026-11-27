@@ -219,6 +219,11 @@ describe("progreso y racha", () => {
     await assertFails(setDoc(doc(stranger(), "athleteStats", "a1"), stats()));
     await assertFails(setDoc(doc(athlete(), "athleteStats", "a1"), stats({ coachId: COACH_B })));
   });
+  test("el coach lista el progreso reciente de sus atletas (panel Requiere atención)", async () => {
+    await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), "sessionLogs", "a1_2026-03-03"), sessionLog()));
+    await assertSucceeds(getDocs(query(collection(coachA(), "sessionLogs"), where("coachId", "==", COACH_A), where("date", ">=", "2026-03-01"))));
+    await assertFails(getDocs(query(collection(coachB(), "sessionLogs"), where("coachId", "==", COACH_A), where("date", ">=", "2026-03-01"))));
+  });
   test("racha que todavía no existe: el coach la consulta sin error", async () => {
     await assertSucceeds(getDoc(doc(coachA(), "athleteStats", "sinDatos")));
   });

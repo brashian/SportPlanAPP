@@ -12,8 +12,9 @@
     "deploy": "vite build && firebase deploy --only hosting",
     "test:rules": "firebase emulators:exec --only firestore --project demo-sportplan \"node --test tests/firestore.rules.test.mjs\"",
     "deploy:rules": "firebase deploy --only firestore:rules",
-    "test:streak": "node --experimental-strip-types --test tests/streak.test.mjs",
-    "test:unit": "node --experimental-strip-types --test tests/streak.test.mjs tests/exerciseSets.test.mjs tests/routineProgress.test.mjs tests/sessionStats.test.mjs tests/athleteAge.test.mjs tests/athleteForm.test.mjs tests/athleteTests.test.mjs"
+    "deploy:indexes": "firebase deploy --only firestore:indexes",
+    "test:streak": "node --experimental-strip-types --import ./tests/ts-resolve.mjs --test tests/streak.test.mjs",
+    "test:unit": "node --experimental-strip-types --import ./tests/ts-resolve.mjs --test tests/streak.test.mjs tests/exerciseSets.test.mjs tests/routineProgress.test.mjs tests/sessionStats.test.mjs tests/athleteAge.test.mjs tests/athleteForm.test.mjs tests/athleteTests.test.mjs tests/exerciseHistory.test.mjs tests/performance.test.mjs tests/exerciseNames.test.mjs tests/attention.test.mjs"
   },
   "dependencies": {
     "firebase": "^12.15.0",

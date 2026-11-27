@@ -1,10 +1,10 @@
-import React, { useEffect, useState, useCallback, Suspense } from "react";
+import React, { useEffect, useState, useCallback, useMemo, Suspense } from "react";
 import { useParams, Link, useNavigate, useSearchParams } from "react-router-dom";
 import { collection, query, where, getDocs, doc, setDoc, updateDoc, deleteDoc } from "firebase/firestore";
 import { db } from "../../firebase";
 import type { Athlete, AthleteInput, Mesocycle, MesocyclePhase, Macrocycle, MonthlyRoutine } from "../../types/models";
 import MonthlyRoutineManager from "./MonthlyRoutineManager";
-import { ChevronLeft, Plus, Calendar, SearchX, UserRound, ClipboardList } from "lucide-react";
+import { ChevronLeft, Plus, Calendar, SearchX, UserRound, ClipboardList, TrendingUp } from "lucide-react";
 import Toast, { type ToastState } from "../shared/Toast";
 import ConfirmDeleteModal from "../shared/ConfirmDeleteModal";
 import AthleteHeader from "./athlete-detail/AthleteHeader";
@@ -15,6 +15,7 @@ import EditAthleteModal from "./athlete-detail/EditAthleteModal";
 import AthleteTabs, { type AthleteTab } from "./athlete-detail/AthleteTabs";
 import ProfileTab from "./athlete-detail/ProfileTab";
 import { athleteToForm, EMPTY_ATHLETE_FORM, formToAthleteInput } from "./athlete-detail/athleteForm";
+import { collectExerciseNames } from "../shared/exercise/exerciseNames";
 import PasteTemplateModal from "./athlete-detail/PasteTemplateModal";
 import InjectRoutineModal from "./athlete-detail/InjectRoutineModal";
 import GlobalLoader from "../ui/GlobalLoader";
@@ -33,14 +34,16 @@ import { useAthleteStats } from "../../hooks/useAthleteStats";
 // El editor trae Quill (~240 kB): se descarga recién al abrir "Cargar Sesión" / "Editar"
 const DailyBlockEditorModal = lazyWithRetry(() => import("./athlete-detail/DailyBlockEditorModal"));
 
-// La pestaña de testeos se descarga recién al abrirla
+// Las pestañas de rendimiento y testeos se descargan recién al abrirlas
 const TestsTab = lazyWithRetry(() => import("./athlete-detail/TestsTab"));
+const PerformanceTab = lazyWithRetry(() => import("./athlete-detail/performance/PerformanceTab"));
 
-type TabId = "planificacion" | "perfil" | "testeos";
+type TabId = "planificacion" | "rendimiento" | "testeos" | "perfil";
 const TABS: AthleteTab<TabId>[] = [
   { id: "planificacion", label: "Planificación", icon: <Calendar size={16} /> },
-  { id: "perfil", label: "Perfil", icon: <UserRound size={16} /> },
+  { id: "rendimiento", label: "Rendimiento", icon: <TrendingUp size={16} /> },
   { id: "testeos", label: "Testeos", icon: <ClipboardList size={16} /> },
+  { id: "perfil", label: "Perfil", icon: <UserRound size={16} /> },
 ];
 
 interface AthleteDetailViewProps {
@@ -101,6 +104,12 @@ export default function AthleteDetailView({
     setBlocksByMesocycle: calendar.setBlocksByMesocycle,
     handleViewBlocks: calendar.handleViewBlocks,
   });
+  // Nombres de ejercicios ya usados (plantillas, rutinas y sesiones cargadas) para sugerir en el editor
+  const exerciseNameSuggestions = useMemo(() => collectExerciseNames([
+    ...injection.templates.flatMap((t) => t.days.map((d) => d.exercises)),
+    ...injection.monthlyRoutines.flatMap((r) => r.days.map((d) => d.exercises)),
+    ...Object.values(calendar.blocksByMesocycle).flat().map((b) => b.exercises),
+  ]), [injection.templates, injection.monthlyRoutines, calendar.blocksByMesocycle]);
   // Feedback que el atleta envía de cada sesión (se marca como visto al abrirlo)
   const { feedbackByDate, markSeen } = useSessionFeedback(athlete ? athleteId : undefined, athlete?.coachId);
   // Racha del atleta (la publica su app)
@@ -241,6 +250,12 @@ export default function AthleteDetailView({
       {tab === "perfil" ? (
         <div role="tabpanel" id="athlete-panel-perfil" aria-labelledby="athlete-tab-perfil">
           <ProfileTab athlete={athlete} onEdit={handleOpenEditAthlete} />
+        </div>
+      ) : tab === "rendimiento" ? (
+        <div role="tabpanel" id="athlete-panel-rendimiento" aria-labelledby="athlete-tab-rendimiento">
+          <Suspense fallback={<SkeletonCard />}>
+            <PerformanceTab athlete={athlete} feedbackByDate={feedbackByDate} isLoadingMacros={isLoadingMacros} />
+          </Suspense>
         </div>
       ) : tab === "testeos" ? (
         <div role="tabpanel" id="athlete-panel-testeos" aria-labelledby="athlete-tab-testeos">
@@ -404,6 +419,7 @@ export default function AthleteDetailView({
             onSubmit={calendar.handleBlockSubmit}
             onClose={() => calendar.setIsBlockModalOpen(false)}
             feedback={feedbackByDate[calendar.activeBlockContext.date]}
+            nameSuggestions={exerciseNameSuggestions}
           />
         </Suspense>
       )}

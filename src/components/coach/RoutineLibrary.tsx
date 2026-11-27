@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { collection, query, where, getDocs, doc, setDoc, deleteDoc, updateDoc } from 'firebase/firestore';
 import { db } from '../../firebase';
 import type { RoutineTemplate, TemplateDay } from '../../types/models';
@@ -11,6 +11,8 @@ import PdfButton from '../shared/pdf/PdfButton';
 import { templateDaysToPdfSection } from '../shared/pdf/pdfMappers';
 import ExerciseSetsEditor from '../shared/exercise/ExerciseSetsEditor';
 import { applySetCount } from '../shared/exercise/exerciseSets';
+import ExerciseNameInput from '../shared/exercise/ExerciseNameInput';
+import { collectExerciseNames } from '../shared/exercise/exerciseNames';
 
 // ... (Acá va el mismo const tokens y getBlockColor de antes sin cambios)
 const tokens = {
@@ -37,6 +39,11 @@ const getBlockColor = (groupId?: string) => {
 export default function RoutineLibrary({ coachId }: { coachId: string }) {
   // Lógica intacta
   const [templates, setTemplates] = useState<RoutineTemplate[]>([]);
+  // Nombres ya usados en las plantillas (más la lista base) para sugerir al cargar ejercicios
+  const exerciseNameSuggestions = useMemo(
+    () => collectExerciseNames(templates.flatMap((t) => t.days.map((d) => d.exercises))),
+    [templates],
+  );
   const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -255,7 +262,15 @@ export default function RoutineLibrary({ coachId }: { coachId: string }) {
                               {activeDay.exercises.map(ex => (
                                 <div key={ex.id}>
                                 <div className={`flex gap-2 p-2 rounded-xl border items-center focus-within:border-[var(--signal-500)] transition-all ${getBlockColor(ex.groupId)}`}>
-                                  <input type="text" placeholder="Sentadilla" value={ex.name} onChange={e => updateActiveDay({ exercises: activeDay.exercises.map(x => x.id === ex.id ? {...x, name: e.target.value} : x) })} className="w-[30%] bg-[var(--ink-950)] border border-[var(--line-800)] rounded-lg p-2.5 text-sm font-bold text-[var(--mist-100)] outline-none focus:border-[var(--signal-500)] shadow-sm placeholder-[var(--mist-500)]" />
+                                  <ExerciseNameInput
+                                    ariaLabel="Nombre del ejercicio"
+                                    placeholder="Sentadilla"
+                                    value={ex.name}
+                                    onChange={name => updateActiveDay({ exercises: activeDay.exercises.map(x => x.id === ex.id ? { ...x, name } : x) })}
+                                    suggestions={exerciseNameSuggestions}
+                                    wrapperClassName="w-[30%]"
+                                    inputClassName="bg-[var(--ink-950)] border border-[var(--line-800)] rounded-lg p-2.5 text-sm font-bold text-[var(--mist-100)] outline-none focus:border-[var(--signal-500)] shadow-sm placeholder-[var(--mist-500)]"
+                                  />
                                   <input type="text" placeholder="4" value={ex.sets || ""} onChange={e => updateActiveDay({ exercises: activeDay.exercises.map(x => x.id === ex.id ? { ...applySetCount(x, e.target.value), sets: e.target.value } : x) })} className="w-[10%] text-center bg-[var(--ink-950)] border border-[var(--line-800)] rounded-lg p-2.5 text-sm font-bold text-[var(--mist-100)] outline-none focus:border-[var(--signal-500)] shadow-sm placeholder-[var(--mist-500)]" />
                                   <input type="text" placeholder="10-12" readOnly={!!ex.setsDetail?.length} title={ex.setsDetail?.length ? "Resumen: se edita en cada serie" : undefined} style={ex.setsDetail?.length ? { opacity: 0.6 } : undefined} value={ex.reps} onChange={e => updateActiveDay({ exercises: activeDay.exercises.map(x => x.id === ex.id ? {...x, reps: e.target.value} : x) })} className="w-[10%] text-center bg-[var(--ink-950)] border border-[var(--line-800)] rounded-lg p-2.5 text-sm font-bold text-[var(--mist-100)] outline-none focus:border-[var(--signal-500)] shadow-sm placeholder-[var(--mist-500)]" />
                                   <input type="text" placeholder="RIR 2" readOnly={!!ex.setsDetail?.length} title={ex.setsDetail?.length ? "Resumen: se edita en cada serie" : undefined} style={ex.setsDetail?.length ? { opacity: 0.6 } : undefined} value={ex.weight} onChange={e => updateActiveDay({ exercises: activeDay.exercises.map(x => x.id === ex.id ? {...x, weight: e.target.value} : x) })} className="w-[15%] bg-[var(--ink-950)] border border-[var(--line-800)] rounded-lg p-2.5 text-sm font-bold text-[var(--pulse-500)] outline-none focus:border-[var(--signal-500)] shadow-sm placeholder-[var(--mist-500)]" />

@@ -9,6 +9,7 @@ import { AlertCircle, LogOut } from 'lucide-react';
 import GlobalLoader from './components/ui/GlobalLoader';
 import ErrorBoundary from './components/shared/ErrorBoundary';
 import { lazyWithRetry } from './utils/lazyWithRetry';
+import { fetchBlocksFor } from './services/blocks';
 
 const PlanningView = lazyWithRetry(() => import("./components/coach/PlanningView"));
 const CoachLayout = lazyWithRetry(() => import("./components/coach/CoachLayout"));
@@ -44,15 +45,6 @@ function mondayOfCurrentWeek() {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-// Trae los bloques diarios de varios mesociclos en paralelo
-async function fetchBlocksFor(mesos: Mesocycle[]) {
-  const result: Record<string, DailyBlock[]> = {};
-  await Promise.all(mesos.map(async (meso) => {
-    const docSnap = await getDoc(doc(db, "mesocycleBlocks", meso.id));
-    result[meso.id] = docSnap.exists() && docSnap.data().blocks ? Object.values(docSnap.data().blocks) : [];
-  }));
-  return result;
-}
 
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
