@@ -3,6 +3,10 @@ import React, { useState, useEffect, useCallback, useRef } from "react";
 const FOCUSABLE_SELECTOR =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+// Modales abiertos, del más viejo al más nuevo: con uno encima de otro, solo el de
+// arriba responde al teclado (si no, Escape cerraría los dos).
+const openModals: symbol[] = [];
+
 function useModalA11y(onRequestClose: () => void) {
   const containerRef = useRef<HTMLDivElement>(null);
   const previouslyFocused = useRef<HTMLElement | null>(null);
@@ -22,6 +26,8 @@ function useModalA11y(onRequestClose: () => void) {
   }, [onRequestClose]);
 
   useEffect(() => {
+    const modalId = Symbol();
+    openModals.push(modalId);
     previouslyFocused.current = document.activeElement as HTMLElement;
     const originalOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -34,6 +40,7 @@ function useModalA11y(onRequestClose: () => void) {
     focusablesIn()[0]?.focus();
 
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (openModals[openModals.length - 1] !== modalId) return;
       if (e.key === "Escape") {
         e.preventDefault();
         onRequestCloseRef.current();
@@ -55,6 +62,7 @@ function useModalA11y(onRequestClose: () => void) {
 
     document.addEventListener("keydown", handleKeyDown);
     return () => {
+      openModals.splice(openModals.indexOf(modalId), 1);
       document.body.style.overflow = originalOverflow;
       document.removeEventListener("keydown", handleKeyDown);
       previouslyFocused.current?.focus();

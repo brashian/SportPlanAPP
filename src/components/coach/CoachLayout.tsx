@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Outlet, NavLink, useNavigate } from 'react-router-dom';
-import { Users, Calendar, BookOpen, LogOut, Menu, X, ChevronsLeft, ChevronsRight } from 'lucide-react';
+import { Users, Calendar, BookOpen, Dumbbell, LogOut, Menu, X, ChevronsLeft, ChevronsRight } from 'lucide-react';
 import { signOut } from 'firebase/auth';
 import { auth } from '../../firebase';
 import BrandLogo from '../ui/BrandLogo';
@@ -41,6 +41,7 @@ export default function CoachLayout({ coachName }: { coachName: string }) {
     { to: '/athletes', icon: Users, label: 'Mis Atletas' },
     { to: '/planificacion', icon: Calendar, label: 'Clubes' },
     { to: '/library', icon: BookOpen, label: 'Biblioteca' },
+    { to: '/glosario', icon: Dumbbell, label: 'Glosario' },
   ];
 
   const initials = useMemo(() => {

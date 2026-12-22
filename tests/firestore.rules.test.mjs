@@ -155,6 +155,28 @@ describe("plantillas, rutinas y clubes", () => {
     await assertSucceeds(getDocs(query(collection(coachA(), "clubs"), where("coachId", "==", COACH_A))));
     await assertFails(deleteDoc(doc(coachB(), "clubs", "c1")));
   });
+  test("glosario: cada coach ve y edita solo sus ejercicios", async () => {
+    const exercise = (coachId, data = {}) => ({
+      coachId, name: "Sentadilla", category: "Rodilla dominante", description: "", videoUrl: "", variants: [], ...data,
+    });
+    await assertSucceeds(setDoc(doc(coachA(), "exercises", "e1"), exercise(COACH_A)));
+    await assertSucceeds(updateDoc(doc(coachA(), "exercises", "e1"), { name: "Sentadilla propia" }));
+    await assertSucceeds(getDocs(query(collection(coachA(), "exercises"), where("coachId", "==", COACH_A))));
+    await assertFails(getDocs(collection(coachA(), "exercises")));
+    // Otro coach: ni leer, ni editar, ni pisar, ni borrar, ni crear a nombre ajeno
+    await assertFails(getDoc(doc(coachB(), "exercises", "e1")));
+    await assertFails(updateDoc(doc(coachB(), "exercises", "e1"), { name: "x" }));
+    await assertFails(setDoc(doc(coachB(), "exercises", "e1"), exercise(COACH_B)));
+    await assertFails(deleteDoc(doc(coachB(), "exercises", "e1")));
+    await assertFails(setDoc(doc(coachB(), "exercises", "e2"), exercise(COACH_A)));
+    // No se regala a otro coach ni se guarda sin nombre
+    await assertFails(updateDoc(doc(coachA(), "exercises", "e1"), { coachId: COACH_B }));
+    await assertFails(setDoc(doc(coachA(), "exercises", "e3"), exercise(COACH_A, { name: "" })));
+    // El atleta no ve el glosario ni puede cargar ejercicios
+    await assertFails(getDoc(doc(athlete(), "exercises", "e1")));
+    await assertFails(setDoc(doc(athlete(), "exercises", "e4"), exercise("athleteUid")));
+    await assertSucceeds(deleteDoc(doc(coachA(), "exercises", "e1")));
+  });
   test("entrenamientos de club: consulta con coachId y día vacío", async () => {
     await assertSucceeds(getDocs(query(collection(coachA(), "clubTrainings"), where("teamId", "==", "cat1"), where("coachId", "==", COACH_A))));
     await assertFails(getDocs(query(collection(coachB(), "clubTrainings"), where("teamId", "==", "cat1"))));

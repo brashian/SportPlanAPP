@@ -20,6 +20,7 @@ const AthleteLayout = lazyWithRetry(() => import("./components/athlete/AthleteLa
 const AthleteView = lazyWithRetry(() => import("./components/athlete/AthleteView"));
 const AthleteProfileView = lazyWithRetry(() => import("./components/athlete/AthleteProfileView"));
 const AthleteTestsView = lazyWithRetry(() => import("./components/athlete/AthleteTestsView"));
+const GlossaryView = lazyWithRetry(() => import("./components/coach/glossary/GlossaryView"));
 const RoutineLibrary = lazyWithRetry(() => import("./components/coach/RoutineLibrary"));
 
 // Firebase Auth devuelve los emails en minúsculas; guardamos y buscamos igual
@@ -395,6 +396,7 @@ function CoachApp({ currentUser }: { currentUser: AuthUser }) {
           }
         />
         <Route path="library" element={<RoutineLibrary coachId={coachId} />} />
+        <Route path="glosario" element={<GlossaryView coachId={coachId} />} />
         <Route path="planificacion" element={<PlanningView />} />
         <Route path="*" element={<Navigate to="/athletes" replace />} />
       </Route>

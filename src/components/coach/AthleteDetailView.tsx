@@ -329,6 +329,7 @@ export default function AthleteDetailView({
             onClose={() => calendar.setIsBlockModalOpen(false)}
             feedback={feedbackByDate[calendar.activeBlockContext.date]}
             nameSuggestions={exerciseNameSuggestions}
+            coachId={athlete.coachId}
           />
         </Suspense>
       )}

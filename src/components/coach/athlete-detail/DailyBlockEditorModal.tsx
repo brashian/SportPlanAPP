@@ -5,6 +5,7 @@ import { Calendar, Dumbbell, Loader2, Plus, X } from "lucide-react";
 import type { SessionFeedback, VolumeLevel } from "../../../types/models";
 import ModalShell from "../../shared/ModalShell";
 import ExerciseNameInput from "../../shared/exercise/ExerciseNameInput";
+import GlossaryPickerButton from "../glossary/GlossaryPickerButton";
 import FeedbackPanel from "./FeedbackPanel";
 import type { BlockContext, BlockExerciseForm, BlockFormData } from "./types";
 import ExerciseSetsEditor from "../../shared/exercise/ExerciseSetsEditor";
@@ -40,10 +41,11 @@ interface DailyBlockEditorModalProps {
   feedback?: SessionFeedback;
   // Nombres de ejercicios para sugerir (los que ya usó el coach + lista base)
   nameSuggestions: readonly string[];
+  coachId: string;
 }
 
 // Editor de la sesión de un día: enfoque, volumen, ejercicios y notas
-export default function DailyBlockEditorModal({ context, formData, setFormData, isSubmitting, onSubmit, onClose, feedback, nameSuggestions }: DailyBlockEditorModalProps) {
+export default function DailyBlockEditorModal({ context, formData, setFormData, isSubmitting, onSubmit, onClose, feedback, nameSuggestions, coachId }: DailyBlockEditorModalProps) {
   return (
     <ModalShell
       onClose={onClose}
@@ -90,9 +92,12 @@ export default function DailyBlockEditorModal({ context, formData, setFormData, 
                       <Dumbbell size={20} className="text-[var(--signal-500)]" /> Esquema de Ejercicios
                     </h3>
                   </div>
-                  <button type="button" onClick={() => setFormData(prev => ({ ...prev, exercises: [...prev.exercises, { id: Date.now().toString(), name: "", sets: "", reps: "", weight: "", groupId: "", videoUrl: "" }] }))} className="w-full sm:w-auto bg-[var(--signal-500)]/10 hover:bg-[var(--signal-500)]/20 text-[var(--signal-500)] font-black py-2.5 px-4 rounded-xl transition-colors text-sm flex items-center justify-center gap-2 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--signal-500)]">
-                    <Plus size={16} strokeWidth={3} /> Agregar Ejercicio
-                  </button>
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <GlossaryPickerButton coachId={coachId} onPick={(exercise) => setFormData(prev => ({ ...prev, exercises: [...prev.exercises, exercise] }))} />
+                    <button type="button" onClick={() => setFormData(prev => ({ ...prev, exercises: [...prev.exercises, { id: Date.now().toString(), name: "", sets: "", reps: "", weight: "", groupId: "", videoUrl: "" }] }))} className="w-full sm:w-auto bg-[var(--signal-500)]/10 hover:bg-[var(--signal-500)]/20 text-[var(--signal-500)] font-black py-2.5 px-4 rounded-xl transition-colors text-sm flex items-center justify-center gap-2 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--signal-500)]">
+                      <Plus size={16} strokeWidth={3} /> Agregar Ejercicio
+                    </button>
+                  </div>
                 </div>
 
                 {formData.exercises.length === 0 ? (

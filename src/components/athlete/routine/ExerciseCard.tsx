@@ -2,14 +2,9 @@ import { memo, useEffect, useMemo, useState } from "react";
 import { Check, ChevronDown, Loader2, PlayCircle, Timer } from "lucide-react";
 import type { Exercise } from "../../../types/models";
 import { formatRest, setLabels } from "../../shared/exercise/exerciseSets";
+import { getYouTubeEmbedUrl } from "../../../utils/youtube";
 
 // ── Helpers puros (fuera del componente: no se recrean en cada render) ──────
-
-const getYouTubeEmbedUrl = (url?: string) => {
-  if (!url || url.trim() === "") return null;
-  const match = url.match(/(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([^&\n?#]+)/);
-  return match ? `https://www.youtube-nocookie.com/embed/${match[1]}?autoplay=1&rel=0&modestbranding=1` : null;
-};
 
 export const formatWeight = (weight?: string) => {
   if (!weight || weight.trim() === "") return "";

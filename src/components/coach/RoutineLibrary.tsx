@@ -12,6 +12,7 @@ import { templateDaysToPdfSection } from '../shared/pdf/pdfMappers';
 import ExerciseSetsEditor from '../shared/exercise/ExerciseSetsEditor';
 import { applySetCount } from '../shared/exercise/exerciseSets';
 import ExerciseNameInput from '../shared/exercise/ExerciseNameInput';
+import GlossaryPickerButton from './glossary/GlossaryPickerButton';
 import { collectExerciseNames } from '../shared/exercise/exerciseNames';
 
 // ... (Acá va el mismo const tokens y getBlockColor de antes sin cambios)
@@ -251,7 +252,10 @@ export default function RoutineLibrary({ coachId }: { coachId: string }) {
                       <div>
                         <div className="flex justify-between items-center mb-4">
                           <h3 className="font-display font-bold text-xl text-[var(--mist-100)] flex items-center gap-2"><Dumbbell size={18} className="text-[var(--signal-500)]" /> Ejercicios</h3>
-                          <button type="button" onClick={() => updateActiveDay({ exercises: [...activeDay.exercises, { id: Date.now().toString(), name: "", sets: "", reps: "", weight: "", groupId: "", videoUrl: "" }] })} className="bg-[var(--ink-800)] hover:bg-[var(--line-800)] text-[var(--mist-100)] font-bold py-2 px-4 rounded-xl text-xs flex items-center gap-2 transition-colors active:scale-95"><Plus size={14} /> Añadir Ejercicio</button>
+                          <div className="flex flex-wrap justify-end gap-2">
+                            <GlossaryPickerButton coachId={coachId} onPick={exercise => updateActiveDay({ exercises: [...activeDay.exercises, exercise] })} />
+                            <button type="button" onClick={() => updateActiveDay({ exercises: [...activeDay.exercises, { id: Date.now().toString(), name: "", sets: "", reps: "", weight: "", groupId: "", videoUrl: "" }] })} className="bg-[var(--ink-800)] hover:bg-[var(--line-800)] text-[var(--mist-100)] font-bold py-2 px-4 rounded-xl text-xs flex items-center gap-2 transition-colors active:scale-95"><Plus size={14} /> Añadir Ejercicio</button>
+                          </div>
                         </div>
                         {activeDay.exercises.length === 0 ? (
                           <div className="p-6 border border-dashed border-[var(--line-800)] rounded-2xl text-center text-[var(--mist-500)] text-sm font-medium bg-[var(--ink-950)]">Agregá los ejercicios para este día.</div>

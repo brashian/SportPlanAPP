@@ -7,6 +7,7 @@ import { templateDaysToPdfSection } from '../shared/pdf/pdfMappers';
 import ExerciseSetsEditor from '../shared/exercise/ExerciseSetsEditor';
 import { applySetCount } from '../shared/exercise/exerciseSets';
 import ExerciseNameInput from '../shared/exercise/ExerciseNameInput';
+import GlossaryPickerButton from './glossary/GlossaryPickerButton';
 import { collectExerciseNames } from '../shared/exercise/exerciseNames';
 
 interface Props {
@@ -404,13 +405,16 @@ export default function MonthlyRoutineManager({
                                 <h3 className="font-display font-bold text-[var(--mist-100)] uppercase tracking-wide text-sm flex items-center gap-2">
                                   <Dumbbell size={18} className="text-[var(--signal-500)]" /> Ejercicios
                                 </h3>
-                                <button
-                                  type="button"
-                                  onClick={() => updateActiveDay({ exercises: [...activeDay.exercises, { id: Date.now().toString(), name: "", sets: "", reps: "", weight: "", groupId: "", videoUrl: "" }] })}
-                                  className="bg-[var(--signal-500)]/10 hover:bg-[var(--signal-500)]/20 text-[var(--signal-500)] font-black py-2 px-4 rounded-xl text-xs flex items-center gap-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--signal-500)]"
-                                >
-                                  <Plus size={14} /> Añadir Ejercicio
-                                </button>
+                                <div className="flex flex-wrap justify-end gap-2">
+                                  <GlossaryPickerButton coachId={coachId} onPick={exercise => updateActiveDay({ exercises: [...activeDay.exercises, exercise] })} />
+                                  <button
+                                    type="button"
+                                    onClick={() => updateActiveDay({ exercises: [...activeDay.exercises, { id: Date.now().toString(), name: "", sets: "", reps: "", weight: "", groupId: "", videoUrl: "" }] })}
+                                    className="bg-[var(--signal-500)]/10 hover:bg-[var(--signal-500)]/20 text-[var(--signal-500)] font-black py-2 px-4 rounded-xl text-xs flex items-center gap-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--signal-500)]"
+                                  >
+                                    <Plus size={14} /> Añadir Ejercicio
+                                  </button>
+                                </div>
                               </div>
 
                               {activeDay.exercises.length === 0 ? (

@@ -86,6 +86,19 @@ service cloud.firestore {
       allow update: if isAuth() && resource.data.coachId == me() && request.resource.data.coachId == me();
     }
 
+    // Glosario: ejercicios que cargó el coach y sus copias editadas de la lista
+    // inicial (que es código de la app, no datos). Solo los ve y los toca su dueño.
+    match /exercises/{exerciseId} {
+      function validExercise(data) {
+        return data.coachId == me() && data.name is string && data.name.size() > 0
+          && data.category is string && data.description is string
+          && data.videoUrl is string && data.variants is list;
+      }
+      allow read, delete: if isAuth() && resource.data.coachId == me();
+      allow create: if isAuth() && isApprovedCoach() && validExercise(request.resource.data);
+      allow update: if isAuth() && resource.data.coachId == me() && validExercise(request.resource.data);
+    }
+
     match /monthlyRoutines/{routineId} {
       allow read, delete: if isAuth() && resource.data.coachId == me();
       allow create: if isAuth() && request.resource.data.coachId == me() && isCoachOf(request.resource.data.athleteId);
